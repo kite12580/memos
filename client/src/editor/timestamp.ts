@@ -8,7 +8,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const format = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
-function parse(value: string): Date | undefined {
+/** Digits typed on Arabic, Persian and fullwidth keyboards, as ASCII: the low four bits are the digit's value. */
+const ascii = (value: string) => value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (digit) => String(digit.charCodeAt(0) & 0xf));
+
+function parse(input: string): Date | undefined {
+  const value = ascii(input);
   const m = value.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
   if (!m || Number(m[1]) === 0) return undefined;
   const d = new Date(0);

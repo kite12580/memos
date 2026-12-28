@@ -14,7 +14,7 @@
   &[data-focus-mode] .memo-editor-scroller {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    overscroll-behavior: contain;
     max-height: none;
   }
   &[data-focus-mode] .memo-editor-root {

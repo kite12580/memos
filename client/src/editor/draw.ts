@@ -52,10 +52,14 @@ export async function openDrawing(session: Session, t: (k: string) => string, so
       root.querySelector("[data-tools]")!.innerHTML =
         TOOLS.map(([tool, ic, key]) => button(`data-tool="${tool}"`, ic, t(key))).join("") +
         button('data-draw="undo"', "undo-2", t("editor.drawing.undo")) +
-        button('data-draw="redo"', "redo-2", t("editor.drawing.redo"));
+        button('data-draw="redo"', "redo-2", t("editor.drawing.redo")) +
+        button('data-draw="finger" aria-pressed="false" hidden', "pointer", t("editor.drawing.draw-with-finger"));
+      const finger = root.querySelector<HTMLElement>("[data-draw=finger]")!;
+      root.querySelector("[data-surface]")!.addEventListener("pointerdown", (e) => (e as PointerEvent).pointerType === "pen" && (finger.hidden = false), { capture: true });
       requestAnimationFrame(() => {
         handle = createCanvas(root.querySelector<HTMLElement>("[data-surface]")!, {
           autoFocus: true,
+          toolOptions: { finger: "auto" },
           dir: document.documentElement.dir === "rtl" ? "rtl" : "ltr",
           onToolChange: (tool) => {
             for (const b of root.querySelectorAll<HTMLElement>("[data-tool]")) b.toggleAttribute("data-pressed", b.dataset.tool === tool);
@@ -74,6 +78,11 @@ export async function openDrawing(session: Session, t: (k: string) => string, so
             return handle.undo();
           case "redo":
             return handle.redo();
+          case "finger": {
+            const on = el.toggleAttribute("data-pressed");
+            el.ariaPressed = String(on);
+            return handle.setToolOptions({ finger: on ? "draw" : "auto" });
+          }
           case "cancel":
             return closeLayer(root);
           case "save": {

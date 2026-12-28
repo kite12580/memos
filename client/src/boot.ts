@@ -2,7 +2,7 @@
 // through `data-action` and `data-popup` attributes and never builds cards;
 // the editor and the emoji picker load on first use.
 
-import { $, $$, go, idle, post } from "./lib/dom";
+import { $, $$, go, idle, post, pref } from "./lib/dom";
 import { formatTimes } from "./lib/time";
 import { type Anchor, closeAll, closeLayer, closeFor, initPopups, isOpenFor, openTemplate } from "./lib/popup";
 import * as cards from "./lib/cards";
@@ -144,6 +144,13 @@ document.addEventListener("pointerover", (e) => {
     openTemplate(sub, sub.dataset.submenu!, "inline-end", "start");
     sub.focus({ preventScroll: true });
   }
+});
+
+document.addEventListener("dblclick", (e) => {
+  const card = pref("dblclick") && (e.target as HTMLElement).closest(".memo-content-root") && cards.cardOf(e.target as HTMLElement);
+  if (!card || $("[data-archived]", card.parentElement!)?.contains(e.target as Node)) return;
+  e.preventDefault();
+  void editor().then((m) => m.editCard(card));
 });
 
 // Typing in the server-rendered composer works at once; the editor takes over its text when it loads.

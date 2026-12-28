@@ -23,6 +23,8 @@ pub struct Prefs {
     pub asc: bool,
     pub compact: bool,
     pub full_width: bool,
+    pub double_click_edit: bool,
+    pub edit_in_focus: bool,
     pub tag_tree: bool,
     pub save_media: bool,
     pub sidebar_width: u32,
@@ -47,6 +49,8 @@ impl Prefs {
             asc: cookie("dir").as_deref() == Some("asc"),
             compact: cookie("compact").as_deref() == Some("1"),
             full_width: cookie("wide").as_deref() == Some("1"),
+            double_click_edit: cookie("dblclick").as_deref() == Some("1"),
+            edit_in_focus: cookie("focus").as_deref() == Some("1"),
             tag_tree: cookie("tags").as_deref() == Some("tree"),
             save_media: cookie("media").as_deref() == Some("1"),
             sidebar_width: cookie("sw")
@@ -98,13 +102,15 @@ impl Prefs {
     /// A short key of everything that changes rendered HTML, for ETags.
     pub fn key(&self) -> String {
         format!(
-            "{}{}{}{}{}{}{}{}{}-{}{}",
+            "{}{}{}{}{}{}{}{}{}{}{}-{}{}",
             self.theme,
             self.layout,
             u8::from(self.by_updated),
             u8::from(self.asc),
             u8::from(self.compact),
             u8::from(self.full_width),
+            u8::from(self.double_click_edit),
+            u8::from(self.edit_in_focus),
             u8::from(self.tag_tree),
             u8::from(self.save_media),
             self.sidebar_width,

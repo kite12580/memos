@@ -3,11 +3,11 @@
 
 import { Editor, fileHandler, matchToken, type Position, scanTags, suggestion } from "@usememos/editor";
 import { emoji } from "@usememos/editor/emoji";
-import { $, $$, adoptStyles, fromHTML, post, request } from "../lib/dom";
+import { $, $$, adoptStyles, fromHTML, post, pref, reload, request } from "../lib/dom";
 import { icon } from "../lib/icon";
 import { closeAll, closeLayer, openDialog, openPopup } from "../lib/popup";
 import { formatTimes } from "../lib/time";
-import { toastError } from "../lib/toast";
+import { toast, toastError } from "../lib/toast";
 import { articleOf, fresh, wireCards, markFresh, replaceCard } from "../lib/cards";
 import { refreshChrome } from "../lib/actions";
 import { layoutGrid } from "../lib/list";
@@ -19,6 +19,7 @@ import { ready, t } from "./strings";
 import { type LivePart, type Uploaded, pairLivePhotos, uploadFile } from "./upload";
 import { wireExtras } from "./extras";
 import { insertLocalImages, splitInline } from "./inline";
+import { draftTimeLabel, openDraftTime } from "./draft-time";
 
 declare const RENDER_VERSION: string;
 declare const EDITOR_CSS: string;
@@ -76,6 +77,8 @@ export class Session {
   inline = "";
   renders = 0;
   hosted?: () => void;
+  onChange?: (markdown: string) => void;
+  private endFocus?: AbortController;
 
   constructor(readonly el: HTMLElement, readonly onDone: (html: string, saved: Saved) => void, readonly onCancel?: () => void) {}
 
@@ -103,6 +106,16 @@ export class Session {
           items: ({ query }) => rankTags(knownTags(), query).map((tag) => ({ id: tag, label: `#${tag}`, value: tag })),
         }),
         emoji({ label: t("editor.blocks.emoji") }),
+        {
+          name: "focusModeEscape",
+          keymap: {
+            Escape: () => {
+              if (!this.focused) return false;
+              this.leaveFocus();
+              return true;
+            },
+          },
+        },
         fileHandler({
           onPaste: ({ files }) => this.handleFiles(files),
           onDrop: ({ files, position }) => this.handleFiles(files, { position }),
@@ -125,10 +138,31 @@ export class Session {
     wireExtras(this);
     void this.renderExtras();
     this.changed();
+    this.drawTime();
   }
 
   get empty() {
-    return !this.editor.getMarkdown().trim() && !this.attachments.length;
+    return !this.attachments.length && isBlank(this.editor.getMarkdown());
+  }
+
+  get focused() {
+    return this.el.hasAttribute("data-focus-mode");
+  }
+
+  /** Shows when a new memo will be dated: in focus mode, in a calendar day and once a time is picked. */
+  drawTime() {
+    if (this.uid) return;
+    const row = $("[data-time-row]", this.el);
+    if (!this.focused && this.createdTs === undefined && this.dayTs() === undefined) return row?.remove();
+    if (!row) {
+      this.el.insertAdjacentHTML(
+        "afterbegin",
+        `<div data-time-row="" class="flex w-full items-center gap-1.5 h-6"><button type="button" title="${t("editor.set-time")}" class="${TIME_CONTROL} -mx-1.5 px-1.5 h-7 hover:bg-mu-hover data-popup-open:bg-mu-hover"></button></div>`,
+      );
+      const button = $("[data-time-row] button", this.el)!;
+      button.addEventListener("click", () => openDraftTime(button, this));
+    }
+    $("[data-time-row] button", this.el)!.textContent = draftTimeLabel(this);
   }
 
   changed() {
@@ -153,6 +187,7 @@ export class Session {
     }
     const key = draftKey(this.el);
     if (key) localStorage.setItem(key, markdown);
+    this.onChange?.(markdown);
   }
 
   /** memos' handleFiles: with `inline`, images go into the text there; everything else is attached. */
@@ -252,6 +287,7 @@ export class Session {
     this.attachments = this.attachments.filter((a) => !saved.attachments.includes(a.uid));
     this.relations = this.relations.filter((r) => !saved.relations.includes(r.uid));
     this.createdTs = undefined;
+    this.drawTime();
     this.renderExtras();
     this.changed();
   }
@@ -263,71 +299,104 @@ export class Session {
     this.editor.setOptions({ mode: source ? "source" : "rich" });
   }
 
+  /** The menu's Focus mode and the minimize button, which for a memo also decide how its next edit opens. */
+  chooseFocus() {
+    const next = this.focused ? "0" : "1";
+    if (this.uid && !this.el.closest("[data-comments]")) void import("../ui").then((ui) => ui.setPref("focus", next, false));
+    this.toggleFocus();
+  }
+
+  leaveFocus() {
+    if (this.hosted) this.hosted();
+    else this.toggleFocus();
+  }
+
   toggleFocus() {
-    const on = !this.el.hasAttribute("data-focus-mode");
-    const exit = () => (this.hosted ? this.hosted() : this.toggleFocus());
-    const apply = () => {
-      this.el.toggleAttribute("data-focus-mode", on);
-      if (on) {
-        this.el.dataset.frame = this.el.className;
-        this.el.classList.remove("relative", "mb-2", "pt-3");
-        this.el.classList.add(...FOCUS_FRAME);
-      } else this.el.className = this.el.dataset.frame ?? this.el.className;
-      $(".memo-editor-content", this.el)?.toggleAttribute("data-focus-mode", on);
-      for (const c of ["min-h-0", "flex-1"]) for (const el of $$(".memo-editor-content, .memo-editor-scroller", this.el)) el.classList.toggle(c, on);
-      document.body.style.overflow = on ? "hidden" : "";
-      if (on) {
-        const placeholder = document.createElement("div");
-        placeholder.className = "w-full mb-2";
-        placeholder.setAttribute("aria-hidden", "true");
-        placeholder.dataset.focusPlaceholder = "";
-        placeholder.style.height = `${height}px`;
-        const backdrop = document.createElement("div");
-        backdrop.className = "fixed inset-0 bg-mu-overlay backdrop-blur-sm z-(--mu-layer-overlay)";
-        backdrop.setAttribute("aria-label", t("editor.exit-focus-mode"));
-        backdrop.dataset.focusBackdrop = "";
-        backdrop.addEventListener("click", exit);
-        this.el.before(backdrop);
-        if (!this.hosted) this.el.before(placeholder);
-        const header = $("[data-timestamp]", this.el)?.parentElement;
-        if (header) header.classList.replace("h-6", "h-10");
-        else {
-          const row = document.createElement("div");
-          row.className = "flex w-full items-center gap-1.5 h-10";
-          row.dataset.focusHeader = "";
-          const now = new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, { numeric: "auto" }).format(0, "second");
-          row.innerHTML = '<span class="shrink-0 whitespace-nowrap mu-caption text-mu-text-secondary select-none"></span>';
-          row.firstElementChild!.textContent = now.charAt(0).toLocaleUpperCase() + now.slice(1);
-          this.el.prepend(row);
-        }
-        const exitRow = (header ?? $("[data-focus-header]", this.el))!;
-        exitRow.insertAdjacentHTML(
-          "beforeend",
-          `<div class="ms-auto -me-2" data-focus-exit=""><button type="button" aria-label="${this.hosted ? t("common.close") : t("editor.exit-focus-mode")}" class="mu-button mu-button-ghost mu-button-icon mu-base mu-s-sm mu-focus">${this.hosted ? icon("x", "") : icon("minimize-2", "")}</button></div>`,
-        );
-        $("[data-focus-exit] button", this.el)!.addEventListener("click", exit);
-      } else {
-        for (const el of $$("[data-focus-backdrop], [data-focus-placeholder]")) el.remove();
-        $("[data-focus-header]", this.el)?.remove();
-        $("[data-focus-exit]", this.el)?.remove();
-        $("[data-timestamp]", this.el)?.parentElement?.classList.replace("h-10", "h-6");
-      }
-    };
-    const height = this.el.getBoundingClientRect().height;
-    if (document.startViewTransition && !this.hosted) {
-      this.el.style.viewTransitionName = "memo-focus-mode";
-      document.startViewTransition(apply).finished.finally(() => (this.el.style.viewTransitionName = ""));
-    } else apply();
+    const { el } = this;
+    const on = !this.focused;
+    const { height } = el.getBoundingClientRect();
+    el.toggleAttribute("data-focus-mode", on);
+    for (const part of $$(".memo-editor-content, .memo-editor-scroller", el)) {
+      part.toggleAttribute("data-focus-mode", on);
+      part.classList.toggle("min-h-0", on);
+      part.classList.toggle("flex-auto", on);
+    }
+    this.extras.classList.toggle("memo-focus-metadata", on);
+    const body = $("[data-inline-body]", el);
+    if (body) {
+      body.dataset.slot = on ? "" : "inline-editor-body";
+      body.classList.toggle("contents", on);
+    }
+    document.body.style.overflow = on ? "hidden" : "";
+    if (on) this.enterFocus(height);
+    else {
+      this.endFocus?.abort();
+      el.className = el.dataset.frame!;
+      for (const name of ["role", "aria-modal", "aria-label"]) el.removeAttribute(name);
+      for (const part of $$("[data-focus-backdrop], [data-focus-placeholder]")) part.remove();
+      $("[data-focus-exit]", el)?.remove();
+      $("[data-time-row]", el)?.classList.replace("h-7", "h-6");
+      this.drawTime();
+    }
     this.editor.focus();
+    requestAnimationFrame(() => this.editor.isDestroyed || this.editor.commands.scrollIntoView());
+  }
+
+  private enterFocus(height: number) {
+    const { el } = this;
+    this.endFocus = new AbortController();
+    const { signal } = this.endFocus;
+    el.dataset.frame = el.className;
+    el.className = `${FOCUS_FRAME}${pref("wide") ? "" : " md:max-w-2xl"}`;
+    if (!this.hosted) {
+      el.setAttribute("role", "dialog");
+      el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-label", t("editor.focus-mode"));
+      el.insertAdjacentHTML("beforebegin", `<div class="w-full mb-2" aria-hidden="true" data-focus-placeholder="" style="height:${height}px"></div>`);
+    }
+    el.insertAdjacentHTML("beforebegin", '<div class="fixed inset-0 z-(--mu-layer-overlay) bg-mu-overlay backdrop-blur-sm" role="presentation" data-focus-backdrop=""></div>');
+    el.previousElementSibling!.addEventListener("click", () => this.leaveFocus());
+    this.drawTime();
+    const row = $("[data-time-row]", el)!;
+    row.classList.replace("h-6", "h-7");
+    row.insertAdjacentHTML(
+      "beforeend",
+      `<div class="mu-compact ms-auto -me-1" data-focus-exit=""><button type="button" aria-label="${this.hosted ? t("common.close") : t("editor.exit-focus-mode")}" class="mu-button mu-button-ghost mu-button-icon mu-base mu-s-md mu-focus">${this.hosted ? icon("x", "") : icon("minimize-2", "")}</button></div>`,
+    );
+    $("[data-focus-exit] button", el)!.addEventListener("click", () => (this.hosted ? this.hosted() : this.chooseFocus()));
+    if (!this.hosted) {
+      document.addEventListener("keydown", (e) => e.key === "Escape" && !e.defaultPrevented && el.contains(e.target as Node) && this.leaveFocus(), { signal });
+    }
+    // Phone keyboards shrink the visual viewport without changing dvh.
+    const viewport = window.visualViewport;
+    const resize = () => {
+      el.style.setProperty("--memo-viewport", `${viewport!.height}px`);
+      el.style.setProperty("--memo-offset", `${viewport!.offsetTop}px`);
+    };
+    if (!viewport) return;
+    resize();
+    viewport.addEventListener("resize", resize, { signal });
+    viewport.addEventListener("scroll", resize, { signal });
   }
 
   destroy() {
-    if (this.el.hasAttribute("data-focus-mode")) this.toggleFocus();
+    if (this.focused) this.toggleFocus();
     this.editor.destroy();
   }
 }
 
-const FOCUS_FRAME = "bg-mu-surface px-4 pb-4 rounded-mu-lg border border-mu-line/70 fixed z-50 w-auto max-w-3xl mx-auto border-mu-line h-auto overflow-y-auto pt-2 pb-4 sm:px-6 top-2 left-2 right-2 bottom-2 sm:top-4 sm:left-4 sm:right-4 sm:bottom-4 md:top-8 md:left-8 md:right-8 md:bottom-8".split(" ");
+const FOCUS_FRAME =
+  "memo-focus-frame group fixed z-(--mu-layer-overlay) flex flex-col justify-between items-start gap-3 bg-mu-surface px-4 pt-3 pb-4 rounded-mu-2xl border border-mu-edge";
+
+const TIME_CONTROL =
+  "shrink-0 whitespace-nowrap rounded-mu-sm text-start mu-caption text-mu-text-secondary transition-colors select-none hover:text-mu-text border border-transparent mu-focus focus-visible:border-mu-focus";
+
+/** Whether a draft holds nothing but whitespace, which the editor may write as entities and hard breaks. */
+function isBlank(markdown: string) {
+  if (!markdown.trim()) return true;
+  if (!/^\s*[&\\]/.test(markdown) || markdown.includes("<")) return false;
+  return !new DOMParser().parseFromString(markdown, "text/html").body.textContent!.replaceAll("\\\n", "").trim();
+}
 
 const sessions = new WeakMap<HTMLElement, Session>();
 export const sessionOf = (el: Element) => {
@@ -382,11 +451,14 @@ async function start(composer: HTMLElement, focus: boolean) {
   const key = draftKey(composer);
   const draft = key ? (localStorage.getItem(key) ?? "") : "";
   const session = new Session(composer, (html, saved) => {
-    insertCard(html, composer);
+    const moved = session.createdTs;
+    if (moved === undefined) insertCard(html, composer);
     session.reset(saved);
     if (composer.dataset.composer === "comment") showCommentComposer(false);
     session.hosted?.();
-    void refreshChrome();
+    if (moved === undefined) return void refreshChrome();
+    toast(`${t("editor.saved")} · ${new Date(moved * 1000).toLocaleString(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "short" })}`);
+    void reload();
   });
   session.hosted = hosts.get(composer);
   sessions.set(composer, session);
@@ -447,20 +519,26 @@ export async function editCard(card: HTMLElement) {
   const saved = [...article.childNodes];
   const composer = document.createElement("div");
   composer.className = "group w-full flex flex-col justify-between items-start gap-2";
+  const lead = [...$("[data-slot=memo-header-meta]", article)!.children].slice(0, 2).map((el) => el.outerHTML).join("");
   composer.dataset.composer = "edit";
-  composer.innerHTML = `<div class="flex w-full items-center gap-1.5 h-6"><button type="button" data-timestamp="" class="shrink-0 whitespace-nowrap rounded-mu-sm text-start mu-caption text-mu-text-secondary transition-colors select-none hover:text-mu-text border border-transparent mu-focus focus-visible:border-mu-focus mu-popover-trigger"></button></div><div class="relative w-full flex flex-col flex-1"><div class="relative flex w-full flex-col items-start justify-start bg-inherit memo-editor-content"><div class="memo-editor-scroller w-full text-base leading-6"><div class="memo-editor-root"></div></div></div></div><div class="w-full flex flex-col gap-2" data-composer-extras=""></div><div class="mu-compact flex w-full min-w-0 flex-row items-center justify-between gap-1"><div class="flex min-w-0 flex-1 flex-row items-center justify-start gap-1"><button type="button" aria-label="${t("common.add")}" aria-haspopup="menu" data-popup="insert-menu" class="mu-button mu-button-neutral mu-button-icon mu-base mu-s-md mu-focus mu-menu-trigger">${icon("plus", "")}</button></div><div class="flex shrink-0 flex-row items-center justify-end gap-1"><button type="button" data-cancel="" class="mu-button mu-button-ghost mu-base mu-s-md mu-focus"><span class="mu-button-label">${t("common.cancel")}</span></button><button type="button" data-action="save" aria-keyshortcuts="Meta+Enter Control+Enter" class="mu-button mu-button-primary mu-base mu-s-md mu-focus"><span class="mu-button-label">${t("common.update")}</span></button></div></div>`;
+  composer.innerHTML = `<div data-inline-body="" data-slot="inline-editor-body"><div data-time-row="" class="flex w-full items-center gap-1.5 h-6">${lead}<button type="button" data-timestamp="" class="${TIME_CONTROL} mu-popover-trigger"></button></div><div class="relative w-full flex flex-col min-h-0 flex-auto"><div class="relative flex w-full flex-col items-start justify-start bg-inherit memo-editor-content"><div class="memo-editor-scroller w-full text-base leading-6"><div class="memo-editor-root"></div></div></div></div></div><div class="w-full flex flex-col gap-2" data-composer-extras=""></div><div class="mu-compact flex w-full shrink-0 min-w-0 flex-row items-center justify-between gap-1"><div class="flex min-w-0 flex-1 flex-row items-center justify-start gap-1"><button type="button" aria-label="${t("common.add")}" aria-haspopup="menu" data-popup="insert-menu" class="mu-button mu-button-neutral mu-button-icon mu-base mu-s-md mu-focus mu-menu-trigger">${icon("plus", "")}</button></div><div class="flex shrink-0 flex-row items-center justify-end gap-1"><button type="button" data-cancel="" class="mu-button mu-button-ghost mu-base mu-s-md mu-focus"><span class="mu-button-label">${t("common.cancel")}</span></button><button type="button" data-action="save" aria-keyshortcuts="Meta+Enter Control+Enter" class="mu-button mu-button-primary mu-base mu-s-md mu-focus"><span class="mu-button-label">${t("common.update")}</span></button></div></div>`;
   const body = document.createElement("div");
   body.className = "w-full";
   body.dataset.slot = "memo-body";
   body.append(composer);
+  article.style.minHeight = `${article.offsetHeight}px`;
   article.replaceChildren(body);
+  const key = `memos-lite-draft:edit:${uid}`;
   const restore = () => {
+    localStorage.removeItem(key);
     session.destroy();
+    article.style.minHeight = "";
     article.replaceChildren(...saved);
   };
   const session: Session = new Session(
     composer,
     (html) => {
+      localStorage.removeItem(key);
       session.destroy();
       fresh.delete(uid);
       replaceCard(card, html);
@@ -475,7 +553,16 @@ export async function editCard(card: HTMLElement) {
   session.attachments = src.attachments;
   session.relations = src.relations;
   sessions.set(composer, session);
-  session.mount(src.content);
+  const draft: { rev: number; content: string } | null = JSON.parse(localStorage.getItem(key) ?? "null");
+  session.mount(draft?.content ?? src.content);
+  if (draft && draft.rev !== src.rev) {
+    session.rev = draft.rev;
+    askAboutDraft(session, src);
+  }
+  session.onChange = (content) => {
+    if (content.trimEnd() === src.content.trimEnd()) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify({ rev: session.rev, content }));
+  };
   const stamp = $<HTMLButtonElement>("[data-timestamp]", composer)!;
   const showStamp = () => {
     const d = new Date((session.createdTs ?? 0) * 1000);
@@ -488,6 +575,28 @@ export async function editCard(card: HTMLElement) {
     const target = e.target as HTMLElement;
     if (target.closest("[data-cancel]")) restore();
     else if (target.closest("[data-action=save]")) void session.save();
+  });
+  if (pref("focus") && !card.closest("[data-comments]")) session.toggleFocus();
+}
+
+/** Offers the choice between an unsaved edit and the memo, which was saved again since that edit began. */
+function askAboutDraft(session: Session, memo: { rev: number; content: string }) {
+  const button = (choice: string, variant: string, label: string) =>
+    `<button type="button" data-draft="${choice}" class="mu-button ${variant} mu-base mu-s-sm mu-focus"><span class="mu-button-label">${label}</span></button>`;
+  const row = $("[data-time-row]", session.el)!;
+  row.insertAdjacentHTML(
+    "afterend",
+    `<div role="status" class="flex w-full flex-wrap items-center gap-2 rounded-mu-md bg-mu-warning-soft px-3 py-2"><span class="min-w-0 flex-1 mu-caption text-mu-text">${t("offline.draft-changed")}</span>${button("keep", "mu-button-ghost", t("offline.keep-draft"))}${button("current", "mu-button-neutral", t("offline.use-current"))}</div>`,
+  );
+  const bar = row.nextElementSibling!;
+  bar.addEventListener("click", (e) => {
+    const choice = (e.target as HTMLElement).closest<HTMLElement>("[data-draft]")?.dataset.draft;
+    if (!choice) return;
+    bar.remove();
+    session.rev = memo.rev;
+    if (choice === "current") session.editor.setMarkdown(memo.content);
+    session.changed();
+    session.editor.focus();
   });
 }
 
@@ -520,7 +629,7 @@ export async function openInsertMenu(trigger: HTMLElement) {
     menuItem("record", "mic", t("editor.audio-recorder.trigger")) +
     menuItem("link", "link", t("editor.insert-menu.link-memo")) +
     '<div role="separator" class="mu-menu-separator"></div>' +
-    (session.hosted ? "" : menuItem("focus", "maximize-2", t("editor.focus-mode"))) +
+    (session.focused ? "" : menuItem("focus", "maximize-2", t("editor.focus-mode"))) +
     `<div ${source ? "data-checked" : "data-unchecked"}="" role="menuitemcheckbox" aria-checked="${source}" tabindex="-1" class="mu-menu-item mu-s-sm mu-caption mu-menu-checkbox-item" data-insert="source"><span class="mu-option-icon" aria-hidden="true">${icon("code-xml", "")}</span><span class="mu-menu-label">${t("editor.markdown-mode")}</span><span class="mu-menu-indicator">${source ? icon("check", "") : ""}</span></div>`;
   popup.addEventListener("click", async (e) => {
     const item = (e.target as HTMLElement).closest<HTMLElement>("[data-insert]");
@@ -538,7 +647,7 @@ export async function openInsertMenu(trigger: HTMLElement) {
       case "link":
         return import("./link-memo").then((m) => m.openLinkMemo(session, t));
       case "focus":
-        return session.toggleFocus();
+        return session.chooseFocus();
       case "source":
         return session.toggleSource();
     }

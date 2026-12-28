@@ -285,13 +285,14 @@ export function openDialog(source: string | DocumentFragment, setup?: (root: HTM
   root.append(frag);
   setup?.(root);
   document.body.append(root);
+  const { overflow } = document.body.style;
   document.body.style.overflow = "hidden";
   for (const el of root.querySelectorAll<HTMLElement>(".mu-dialog-backdrop, .mu-dialog-popup")) enter(el);
   stack.push({
     el: root,
     restore: opener instanceof HTMLElement ? opener : null,
     onClose: () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = overflow;
       onClose?.();
     },
   });

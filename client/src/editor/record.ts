@@ -14,6 +14,10 @@ export async function openRecorder(session: Session, t: (k: string) => string) {
   } catch (e) {
     return toastError(e);
   }
+  if (!session.el.isConnected) {
+    for (const track of stream.getTracks()) track.stop();
+    return;
+  }
   const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
   const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
   const chunks: Blob[] = [];

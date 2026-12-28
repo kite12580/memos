@@ -13,6 +13,9 @@ export const go = (url: string) => (window.__navigate ? void window.__navigate(u
 /** Shows the page again as the server has it now, in place and at the same scroll position when it can. */
 export const reload = (): Promise<void> => (window.__navigate ? window.__navigate(location.href, true) : Promise.resolve(location.reload()));
 
+/** Whether a yes-or-no display preference is on in this browser. */
+export const pref = (key: string) => document.cookie.split("; ").includes(`${key}=1`);
+
 /** The app's path prefix, `""` or `/memos`. */
 export const base = document.body.dataset.base ?? "";
 
