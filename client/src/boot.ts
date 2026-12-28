@@ -180,8 +180,10 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/** Memos whose HTML this build would render differently get rendered again, a few at a time, when the phone is idle. */
-function renderStale() {
+/** Memos whose HTML this build would render differently get rendered again, and images without a current thumbnail get one, a few at a time, when the phone is idle. */
+function refresh() {
+  const images = $$("[data-rethumb]");
+  if (images.length) idle(() => import("./lib/thumbs").then((m) => m.remakeThumbs(images)));
   const stale = $$("[data-stale]");
   if (stale.length) idle(() => import("./editor/render").then((r) => r.refreshStale(stale, RENDER_VERSION)));
 }
@@ -197,7 +199,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
 
 initPopups();
 idle(() => void import("./lib/tooltip").then((m) => m.initTooltips()));
-document.addEventListener("memos:cards", renderStale);
+document.addEventListener("memos:cards", refresh);
 
 const pages: Record<string, () => Promise<{ default: (signal: AbortSignal) => void }>> = {
   calendar: () => import("./pages/calendar"),
@@ -264,7 +266,7 @@ function initPage() {
   initList(signal);
   if ($("[data-resize]")) void ui().then((u) => u.initResize());
   if ($("[data-highlight]")) void ui().then((u) => u.highlight(signal));
-  renderStale();
+  refresh();
   const composer = $("[data-composer=create]");
   const autofocus = location.hash === "#compose" || (first && location.pathname === `${document.body.dataset.base}/` && matchMedia("(min-width: 768px)").matches && document.activeElement === document.body);
   first = false;

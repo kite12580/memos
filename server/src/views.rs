@@ -648,6 +648,7 @@ pub fn month_view(t: &T, start: Date, created: &[i64], tz: &TimeZone, now: i64, 
 pub struct Visual {
     pub uid: String,
     pub thumb: String,
+    pub needs_thumb: bool,
     pub full: String,
     pub alt: String,
     pub video: bool,
@@ -816,13 +817,25 @@ pub fn file_url(base: &str, a: &Attachment) -> String {
 }
 
 pub fn thumb_url(base: &str, a: &Attachment) -> String {
-    if a.has_thumb {
-        format!("{base}/thumb/{}", a.uid)
+    if a.thumb_side > 0 {
+        format!("{base}/thumb/{}?s={}", a.uid, a.thumb_side)
     } else if a.kind == Kind::Image {
         file_url(base, a)
     } else {
         String::new()
     }
+}
+
+/// The memo's HTML as shown: its inline images by their thumbnails.
+fn shown_html(base: &str, html: &str, attachments: &[Attachment]) -> String {
+    content::replace_managed_sources(html, base, |uid, src| {
+        let a = attachments.iter().find(|a| a.uid == uid)?;
+        if a.has_full_thumb() {
+            Some(format!(r#"src="{}""#, thumb_url(base, a)))
+        } else {
+            a.needs_thumb().then(|| format!(r#"src="{src}" data-rethumb="{uid}""#))
+        }
+    })
 }
 
 fn extension(name: &str) -> String {
@@ -845,6 +858,7 @@ fn visual(base: &str, item: VisualItem, class: &'static str) -> Visual {
     Visual {
         uid: a.uid.clone(),
         thumb: thumb_url(base, a),
+        needs_thumb: a.needs_thumb(),
         full: file_url(base, a),
         alt: a.filename.clone(),
         video: a.kind == Kind::Video && item.live.is_none(),
@@ -930,7 +944,8 @@ pub struct CardData<'a> {
 pub fn card(c: &Ctx, m: &Memo, d: &CardData, in_list: bool) -> Card {
     let tz = &c.prefs.tz;
     let empty = vec![];
-    let atts = not_inline(d.attachments.get(&m.id).unwrap_or(&empty), &content::inline_attachments(&m.html, c.base));
+    let all = d.attachments.get(&m.id).unwrap_or(&empty);
+    let atts = not_inline(all, &content::inline_attachments(&m.html, c.base));
     let visuals: Vec<&Attachment> = atts
         .iter()
         .copied()
@@ -1000,7 +1015,7 @@ pub fn card(c: &Ctx, m: &Memo, d: &CardData, in_list: bool) -> Card {
         stale: m.html_ver != c.render_version,
         has_todo: m.has_todo,
         has_task: m.has_task,
-        html: Html(m.html.clone()),
+        html: Html(shown_html(c.base, &m.html, all)),
         time_iso: h::iso(shown_ts),
         time_text,
         time_mode,

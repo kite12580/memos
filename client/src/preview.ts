@@ -1,6 +1,7 @@
 import { $, fromHTML, request } from "./lib/dom";
 import { icon } from "./lib/icon";
 import { closeLayer, openDialog } from "./lib/popup";
+import { isFullThumb } from "./lib/thumbs";
 import { formatTimes } from "./lib/time";
 import { ready, t } from "./editor/strings";
 
@@ -13,6 +14,7 @@ document.adoptedStyleSheets.push(sheet);
 interface Item {
   uid: string;
   src: string;
+  thumb: string;
   name: string;
   video: boolean;
   motion?: string;
@@ -33,7 +35,10 @@ export async function openPreview(from: HTMLElement) {
   await ready;
   const scope = from.closest("[data-composer-extras], [data-card], main") ?? document;
   const sources = [...scope.querySelectorAll<HTMLElement>("[data-action=preview]")];
-  const items: Item[] = sources.map(({ dataset: d }) => ({ uid: d.uid ?? "", src: d.src!, name: d.name ?? "", video: "video" in d, motion: d.motion, pts: d.pts, zoom: !("video" in d || d.motion) }));
+  const items: Item[] = sources.map((el) => {
+    const d = el.dataset;
+    return { uid: d.uid ?? "", src: d.src!, thumb: $("img", el)?.getAttribute("src") ?? d.src!, name: d.name ?? "", video: "video" in d, motion: d.motion, pts: d.pts, zoom: !("video" in d || d.motion) };
+  });
   let index = Math.max(0, sources.indexOf(from));
   let scale = MIN;
   let pan = { x: 0, y: 0 };
@@ -89,8 +94,24 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
       const my = Math.max(0, (media.offsetHeight * scale - h) / 2);
       pan = { x: Math.min(mx, Math.max(-mx, pan.x)), y: Math.min(my, Math.max(-my, pan.y)) };
     };
+    const loadOriginal = () => {
+      const img = media as HTMLImageElement;
+      const { src, thumb } = items[index];
+      if (img.dataset.original !== undefined || src === thumb) return;
+      img.dataset.original = "";
+      const original = new Image();
+      original.src = src;
+      original.decode().then(
+        () => {
+          if (isFullThumb(thumb) && img.naturalWidth) Object.assign(img.style, { width: `${img.offsetWidth}px`, height: `${img.offsetHeight}px` });
+          img.src = src;
+        },
+        () => delete img.dataset.original,
+      );
+    };
     const zoom = (next: number) => {
       scale = Math.min(MAX, Math.max(MIN, next));
+      if (scale > MIN) loadOriginal();
       if (scale === MIN) pan = { x: 0, y: 0 };
       else clampPan();
       transform();
@@ -107,16 +128,18 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
         media.dataset.motion = item.motion;
         if (item.pts) media.dataset.pts = item.pts;
         const [img, video, badge] = media.querySelectorAll<HTMLElement>("img, video, [data-live]");
-        Object.assign(img, { src: item.src, alt: alt(t("attachment-preview.live-photo-alt")) });
-        (video as HTMLVideoElement).poster = item.src;
+        const still = isFullThumb(item.thumb) ? item.thumb : item.src;
+        Object.assign(img, { src: still, alt: alt(t("attachment-preview.live-photo-alt")) });
+        (video as HTMLVideoElement).poster = still;
         badge.setAttribute("aria-label", t("attachment-preview.play-live-photo"));
         badge.textContent = t("attachment-library.labels.live");
       } else if (item.video) {
         media = Object.assign(document.createElement("video"), { className: MEDIA, src: item.src, controls: true, autoplay: true, playsInline: true });
       } else {
-        media = Object.assign(document.createElement("img"), { className: `${MEDIA} select-none`, src: item.src, alt: alt(t("attachment-preview.image-alt")), draggable: false });
+        media = Object.assign(document.createElement("img"), { className: `${MEDIA} select-none`, src: item.thumb, alt: alt(t("attachment-preview.image-alt")), draggable: false });
         media.style.touchAction = "none";
         media.style.transformOrigin = "center center";
+        if (!isFullThumb(item.thumb)) loadOriginal();
       }
       stage.replaceChildren(media);
       zoombar.hidden = !item.zoom;

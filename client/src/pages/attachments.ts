@@ -23,6 +23,7 @@ export default function init(signal: AbortSignal) {
       target.append(...part.children);
       formatTimes(target);
     }
+    document.dispatchEvent(new CustomEvent("memos:cards"));
   }
 
   let loading = false;

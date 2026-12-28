@@ -45,12 +45,13 @@ test("moves between months and picks one from the month picker", async ({ page }
   await expect(page.locator("[data-page=calendar]")).toHaveAttribute("data-month", month);
   await page.getByRole("link", { name: "Next month" }).click();
   await expect(page).toHaveURL(/\/calendar\/\d{4}-\d{2}$/);
-  expect(await page.locator("[data-page=calendar]").getAttribute("data-month")).not.toBe(month);
+  await expect(page.locator("[data-page=calendar]")).not.toHaveAttribute("data-month", month);
+  const next = (await page.locator("[data-page=calendar]").getAttribute("data-month"))!;
   await page.locator("[data-month-picker]").click();
   const picker = page.getByRole("dialog", { name: "Select month" });
   await expect(picker.locator("a")).toHaveCount(12);
   await picker.getByRole("button", { name: "Previous year" }).click();
-  const year = Number(month.slice(0, 4)) - 1;
+  const year = Number(next.slice(0, 4)) - 1;
   await expect(picker.locator("[data-year-label]")).toHaveText(String(year));
   await picker.locator("a").first().click();
   await expect(page).toHaveURL(new RegExp(`/calendar/${year}-01$`));

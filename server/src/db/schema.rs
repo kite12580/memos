@@ -102,6 +102,9 @@ ALTER TABLE attachment ADD COLUMN media TEXT;
 "#, r#"
 ALTER TABLE attachment ADD COLUMN motion TEXT;
 CREATE INDEX attachment_motion_group ON attachment(motion ->> 'group') WHERE motion IS NOT NULL;
+"#, r#"
+ALTER TABLE attachment RENAME COLUMN has_thumb TO thumb_side;
+UPDATE attachment SET thumb_side = 640 WHERE thumb_side = 1;
 "#];
 
 pub fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {

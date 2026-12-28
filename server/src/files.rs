@@ -172,7 +172,8 @@ pub async fn upload(app: &Arc<App>, mut req: Request) -> Response {
     }
 }
 
-/// `POST /attachments/{uid}/thumb` with a small WebP or JPEG the browser made.
+/// `POST /attachments/{uid}/thumb?side=…` with a WebP or JPEG the browser made,
+/// `side` being the longest side it was limited to.
 pub async fn upload_thumb(app: &Arc<App>, mut req: Request, uid: &str) -> Response {
     let uid_owned = uid.to_string();
     match app.db.with(move |c| atts::get(c, &uid_owned)).await {
@@ -180,11 +181,14 @@ pub async fn upload_thumb(app: &Arc<App>, mut req: Request, uid: &str) -> Respon
         Ok(None) => return Response::not_found(),
         Err(e) => return e.into(),
     }
+    let Some(side) = req.query("side").and_then(|s| s.parse::<i64>().ok()).filter(|s| (1..=atts::THUMB_SIDE).contains(s)) else {
+        return Response::error(400, "invalid side");
+    };
     if let Err(res) = save(&mut req, &path(app, uid, true), MAX_THUMB).await {
         return res;
     }
     let uid_owned = uid.to_string();
-    match app.db.with(move |c| atts::set_thumb(c, &uid_owned)).await {
+    match app.db.with(move |c| atts::set_thumb(c, &uid_owned, side)).await {
         Ok(_) => {
             app.changed();
             Response::new(204)
@@ -237,6 +241,7 @@ pub async fn serve(app: &Arc<App>, req: &Request, uid: &str, thumb: bool) -> Res
         Ok(None) => return Response::not_found(),
         Err(e) => return e.into(),
     };
+    let thumb_file = thumb && a.thumb_side > 0;
     let clip = if !thumb && req.query("motion").as_deref() == Some("true") {
         match a.motion.as_ref().and_then(|m| m.video_start) {
             Some(start) => Some(start),
@@ -245,7 +250,7 @@ pub async fn serve(app: &Arc<App>, req: &Request, uid: &str, thumb: bool) -> Res
     } else {
         None
     };
-    let file_path = path(app, uid, thumb && a.has_thumb);
+    let file_path = path(app, uid, thumb_file);
     let Ok(mut file) = tokio::fs::File::open(&file_path).await else {
         return Response::not_found();
     };
@@ -256,7 +261,7 @@ pub async fn serve(app: &Arc<App>, req: &Request, uid: &str, thumb: bool) -> Res
     let size = meta.len() - offset;
     let mime = if clip.is_some() {
         "video/mp4".to_string()
-    } else if thumb && a.has_thumb {
+    } else if thumb_file {
         "image/webp".to_string()
     } else {
         a.mime.clone()

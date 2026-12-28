@@ -14,7 +14,8 @@ pub struct Attachment {
     pub size: i64,
     pub width: Option<i64>,
     pub height: Option<i64>,
-    pub has_thumb: bool,
+    /// The longest side its thumbnail was limited to, 0 without one.
+    pub thumb_side: i64,
     pub created_ts: i64,
     pub media: Option<String>,
     pub motion: Option<Motion>,
@@ -57,8 +58,24 @@ impl Kind {
     }
 }
 
+/// The side browsers limit thumbnails to (`THUMB_SIDE` in client/src/lib/thumbs.ts).
+pub const THUMB_SIDE: i64 = 1280;
+/// Images up to this size are shown as they are (`SMALL` in client/src/lib/thumbs.ts).
+const SMALL: i64 = 100 << 10;
+
+impl Attachment {
+    pub fn has_full_thumb(&self) -> bool {
+        self.thumb_side == THUMB_SIDE
+    }
+
+    /// Whether a browser showing this image should make its thumbnail.
+    pub fn needs_thumb(&self) -> bool {
+        self.kind == Kind::Image && !matches!(self.mime.as_str(), "image/svg+xml" | "image/gif") && self.size > SMALL && !self.has_full_thumb()
+    }
+}
+
 const COLUMNS: &str =
-    "id, uid, memo_id, filename, mime, kind, size, width, height, has_thumb, created_ts, media, motion";
+    "id, uid, memo_id, filename, mime, kind, size, width, height, thumb_side, created_ts, media, motion";
 
 fn attachment(r: &Row) -> rusqlite::Result<Attachment> {
     Ok(Attachment {
@@ -71,7 +88,7 @@ fn attachment(r: &Row) -> rusqlite::Result<Attachment> {
         size: r.get(6)?,
         width: r.get(7)?,
         height: r.get(8)?,
-        has_thumb: r.get(9)?,
+        thumb_side: r.get(9)?,
         created_ts: r.get(10)?,
         media: r.get(11)?,
         motion: r.get::<_, Option<String>>(12)?.as_deref().and_then(Motion::from_json),
@@ -115,9 +132,9 @@ pub fn by_uids(c: &Connection, uids: &[String]) -> DbResult<Vec<Attachment>> {
     Ok(out)
 }
 
-pub fn set_thumb(c: &Connection, uid: &str) -> DbResult<bool> {
-    Ok(c.prepare_cached("UPDATE attachment SET has_thumb = 1 WHERE uid = ?")?
-        .execute([uid])?
+pub fn set_thumb(c: &Connection, uid: &str, side: i64) -> DbResult<bool> {
+    Ok(c.prepare_cached("UPDATE attachment SET thumb_side = ? WHERE uid = ?")?
+        .execute(params![side, uid])?
         > 0)
 }
 
@@ -268,7 +285,7 @@ impl Section {
 /// Library attachments, newest first, with their memo's uid.
 pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usize) -> DbResult<Vec<(Attachment, Option<String>)>> {
     let sql = format!(
-        "SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.has_thumb, a.created_ts, a.media, a.motion, m.uid
+        "SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.thumb_side, a.created_ts, a.media, a.motion, m.uid
          FROM attachment a LEFT JOIN memo m ON m.id = a.memo_id
          WHERE {} AND a.id < ? ORDER BY a.id DESC LIMIT ?",
         section.condition()

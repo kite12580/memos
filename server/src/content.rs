@@ -197,6 +197,23 @@ pub fn managed_uid<'a>(src: &'a str, base: &str) -> Option<&'a str> {
     valid.then_some(uid)
 }
 
+/// `html` with the `src` attribute of each managed image replaced by what
+/// `replace` makes of its attachment's uid and its source as written.
+pub fn replace_managed_sources(html: &str, base: &str, replace: impl Fn(&str, &str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut done = 0;
+    for tag in start_tags(html, "img") {
+        let Some(src) = attr(tag, "src") else { continue };
+        let Some(new) = managed_uid(&unescape(src), base).and_then(|uid| replace(uid, src)) else { continue };
+        let at = src.as_ptr() as usize - html.as_ptr() as usize;
+        out.push_str(&html[done..at - "src=\"".len()]);
+        out.push_str(&new);
+        done = at + src.len() + 1;
+    }
+    out.push_str(&html[done..]);
+    out
+}
+
 /// The attachments the memo shows inline, in order, each once.
 pub fn inline_attachments(html: &str, base: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
@@ -617,6 +634,20 @@ mod tests {
         assert_eq!(d.tags, vec!["work/proj", "a"]);
         assert!(d.has_task && d.has_todo && d.has_link);
         assert!(!html.contains("<script"));
+    }
+
+    #[test]
+    fn replaces_managed_sources() {
+        let html = r#"<p><img src="/notes/file/attachments/a1/I%201.JPG" class="x"> é <img alt="" src="https://x.com/a.png"><img src="/file/attachments/b2"></p>"#;
+        let out = replace_managed_sources(html, "/notes", |uid, src| match uid {
+            "a1" => Some(format!(r#"src="{src}" data-rethumb="a1""#)),
+            _ => Some(r#"src="/notes/thumb/b2""#.into()),
+        });
+        assert_eq!(
+            out,
+            r#"<p><img src="/notes/file/attachments/a1/I%201.JPG" data-rethumb="a1" class="x"> é <img alt="" src="https://x.com/a.png"><img src="/notes/thumb/b2"></p>"#
+        );
+        assert_eq!(replace_managed_sources(html, "/notes", |_, _| None), html);
     }
 
     #[test]
