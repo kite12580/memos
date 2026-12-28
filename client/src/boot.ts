@@ -149,8 +149,9 @@ document.addEventListener("pointerover", (e) => {
 });
 
 document.addEventListener("dblclick", (e) => {
-  const card = pref("dblclick") && (e.target as HTMLElement).closest(".memo-content-root") && cards.cardOf(e.target as HTMLElement);
-  if (!card || $("[data-archived]", card.parentElement!)?.contains(e.target as Node)) return;
+  const content = pref("dblclick") && (e.target as HTMLElement).closest(".memo-content-root");
+  const card = content && !content.closest("[data-archived]") && cards.cardOf(content);
+  if (!card) return;
   e.preventDefault();
   void editor().then((m) => m.editCard(card));
 });

@@ -29,6 +29,17 @@ test("focus mode is a dialog that Escape and the backdrop leave", async ({ page 
   await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
 });
 
+test("the page scrolls again after going back from focus mode", async ({ page }) => {
+  await page.goto("/views");
+  await page.locator("#sidebar a[href='/']").first().click();
+  await composer(page).locator(".memo-editor-root").click();
+  await insert(page, "focus");
+  await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
+  await page.goBack();
+  await expect(page.locator("[data-page=views]")).toBeVisible();
+  await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+});
+
 test("the page scrolls again after the new-memo dialog closes", async ({ page }) => {
   await page.goto("/");
   await page.locator("[data-action=new-memo]").first().click();
@@ -53,7 +64,7 @@ test("a new memo is saved at the time picked for it", async ({ page, request }) 
   await popup.locator("input[type=time]").fill("08:30");
   await popup.getByRole("button", { name: "Set time" }).click();
   await page.locator("[data-composer=create] [data-action=save]").click();
-  await expect(page.locator("[data-toast], .mu-toast").first()).toContainText("Memo saved");
+  await expect(page.locator(".mu-toast").first()).toContainText("Memo saved");
   const { memos } = await (await request.get("/api/memos?q=written", { headers: auth })).json();
   const at = new Date(memos[0].createdTs * 1000);
   expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([11, 8, 30]);
@@ -82,6 +93,16 @@ test("edits open in focus mode and on double-click when set", async ({ page, req
   await page.locator(`article#m-${uid} .memo-content-root`).dblclick();
   await expect(page.locator(`article#m-${uid} .memo-editor-root[contenteditable=true]`)).toBeVisible();
   await expect(dialog).toHaveCount(0);
+});
+
+test("no archived memo opens for editing on double-click", async ({ page, request }) => {
+  const uids = [await memo(request, "archived first"), await memo(request, "archived second")];
+  for (const uid of uids) await request.patch(`/api/memos/${uid}`, { headers: auth, data: { archived: true } });
+  await page.context().addCookies([{ name: "dblclick", value: "1", url: test.info().project.use.baseURL! }]);
+  await page.goto("/archived");
+  for (const uid of uids) await page.locator(`article#m-${uid} .memo-content-root`).dblclick();
+  await page.waitForTimeout(500);
+  await expect(page.locator("[data-composer=edit]")).toHaveCount(0);
 });
 
 test("the text stays in place when a card becomes its editor", async ({ page, request }) => {

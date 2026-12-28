@@ -366,6 +366,7 @@ export class Session {
     $("[data-focus-exit] button", el)!.addEventListener("click", () => (this.hosted ? this.hosted() : this.chooseFocus()));
     if (!this.hosted) {
       document.addEventListener("keydown", (e) => e.key === "Escape" && !e.defaultPrevented && el.contains(e.target as Node) && this.leaveFocus(), { signal });
+      document.addEventListener("memos:page", () => el.isConnected || this.destroy(), { signal });
     }
     // Phone keyboards shrink the visual viewport without changing dvh.
     const viewport = window.visualViewport;
