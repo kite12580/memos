@@ -281,7 +281,7 @@ export function fitPanel() {
 }
 
 const RAILS = {
-  sidebar: { variable: "--app-sidebar-width", pref: "sw", min: 224, max: () => 400, initial: 256, grow: 1 },
+  sidebar: { variable: "--app-sidebar-width", pref: "sw", min: 224, max: () => 400, initial: 272, grow: 1 },
   panel: { variable: "--memo-panel-width", pref: "pw", min: 320, max: () => Math.max(320, Math.min(640, innerWidth - sidebarWidth() - 24 - RESERVED_BESIDE_PANEL)), initial: 400, grow: -1 },
 };
 

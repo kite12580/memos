@@ -1,6 +1,6 @@
 import { fromTemplate } from "./dom";
 
-export type Side = "bottom" | "inline-end";
+export type Side = "bottom" | "top" | "inline-end";
 export type Align = "start" | "end" | "center";
 
 interface Layer {
@@ -129,14 +129,16 @@ function place(positioner: HTMLElement, popup: HTMLElement, anchor: HTMLElement,
         align = align === "start" ? "end" : "start";
       }
     }
+    const above = a.top - GAP - p.height;
     y = a.bottom + GAP;
-    if (y + p.height > vh - 8 && a.top - GAP - p.height > 8) {
-      y = a.top - GAP - p.height;
+    if (above > 8 && (side === "top" || y + p.height > vh - 8)) {
+      y = above;
       finalSide = "top";
-    }
+    } else finalSide = "bottom";
   }
   x = Math.min(Math.max(8, x), Math.max(8, vw - 8 - p.width));
-  positioner.style.transform = `translate(${Math.round(x + scrollX)}px, ${Math.round(y + scrollY)}px)`;
+  const fixed = positioner.style.position === "fixed";
+  positioner.style.transform = `translate(${Math.round(x + (fixed ? 0 : scrollX))}px, ${Math.round(y + (fixed ? 0 : scrollY))}px)`;
   positioner.style.setProperty("--available-height", `${Math.round(vh - 16)}px`);
   positioner.style.setProperty("--available-width", `${Math.round(vw - 16)}px`);
   popup.dataset.side = finalSide;
@@ -235,7 +237,8 @@ export function openPopup(trigger: HTMLElement, popup: HTMLElement, side: Side =
   const positioner = document.createElement("div");
   positioner.className = "mu-positioner";
   positioner.setAttribute("role", "presentation");
-  positioner.style.cssText = "position:absolute;top:0;left:0";
+  const fixed = trigger.closest("aside") || trigger.closest<HTMLElement>(".mu-positioner")?.style.position === "fixed";
+  positioner.style.cssText = `position:${fixed ? "fixed" : "absolute"};top:0;left:0`;
   positioner.append(popup);
   document.body.append(positioner);
   place(positioner, popup, anchor, side, align);

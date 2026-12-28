@@ -51,7 +51,7 @@ impl Prefs {
             save_media: cookie("media").as_deref() == Some("1"),
             sidebar_width: cookie("sw")
                 .and_then(|w| w.parse().ok())
-                .map_or(256, |w: u32| w.clamp(224, 400)),
+                .map_or(272, |w: u32| w.clamp(224, 400)),
             panel_width: cookie("pw")
                 .and_then(|w| w.parse().ok())
                 .map_or(400, |w: u32| w.clamp(320, 640)),
@@ -72,14 +72,6 @@ impl Prefs {
     /// Grid layouts collapse long memos whatever the compact setting says.
     pub fn compact_effective(&self) -> bool {
         self.compact || self.layout != "list"
-    }
-
-    pub fn compact_locked(&self) -> bool {
-        self.layout != "list"
-    }
-
-    pub fn wide_locked(&self) -> bool {
-        self.layout == "auto"
     }
 
     pub fn wide_list(&self) -> bool {
@@ -328,6 +320,11 @@ impl Ctx<'_> {
         }
     }
 
+    /// Only the product's own name is set in the brand's lettering.
+    pub fn is_wordmark(&self) -> bool {
+        self.title() == "Memos"
+    }
+
     pub fn nav_links(&self) -> [(&'static str, &'static str, &'static str, &'static str); 2] {
         [
             ("calendar", "calendar-days", self.t.s("common.calendar"), "/calendar"),
@@ -466,10 +463,10 @@ impl ViewRow {
         match self.icon.strip_prefix("lucide:") {
             Some(name) if VIEW_ICONS.contains(&name) => h::row_icon(name),
             _ if !self.icon.is_empty() => Html(format!(
-                r#"<span class="flex size-5 shrink-0 items-center justify-center text-base leading-none" aria-hidden="true">{}</span>"#,
+                r#"<span class="flex size-5 shrink-0 items-center justify-center" aria-hidden="true"><span class="mu-icon inline-flex shrink-0 items-center justify-center leading-none me-auto text-mu-text-secondary/70 group-data-current:text-current group-data-checked:text-mu-primary text-sm">{}</span></span>"#,
                 h::escape(&self.icon)
             )),
-            _ => h::row_icon("funnel"),
+            _ => h::row_icon("parentheses"),
         }
     }
 }
@@ -646,11 +643,11 @@ pub fn month_view(t: &T, start: Date, created: &[i64], tz: &TimeZone, now: i64, 
                 selected: picked,
                 fill: match level(count, max) {
                     _ if picked => "z-10 bg-mu-primary text-mu-on-primary",
-                    0 => "bg-transparent text-mu-text/75 group-hover/day:bg-mu-well/40",
-                    1 => "bg-mu-primary/12 text-mu-text/75",
-                    2 => "bg-mu-primary/22 text-mu-text/80",
-                    3 => "bg-mu-primary/34 text-mu-text/80",
-                    _ => "bg-mu-primary/48 text-mu-text/85",
+                    0 => "bg-transparent text-mu-text-secondary group-hover/day:bg-mu-well/40",
+                    1 => "bg-mu-primary/8 text-mu-text",
+                    2 => "bg-mu-primary/14 text-mu-text",
+                    3 => "bg-mu-primary/21 text-mu-text",
+                    _ => "bg-mu-primary/30 text-mu-text",
                 },
             }
         })

@@ -19,7 +19,7 @@ test("opens pages in place and restores them from history", async ({ page, reque
   await expect(page).toHaveURL(/\/$/);
   await page.locator(`#sidebar-stats a[href$="on%3A${today()}"]`).click();
   await expect(page).toHaveURL(new RegExp(`\\?q=on%3A${today()}$`));
-  await expect(page.locator(`#sidebar-stats a[href$="on%3A${today()}"]`)).toHaveAttribute("aria-label", / \(selected\)$/);
+  await expect(page.locator(`#sidebar-stats a[href$="on%3A${today()}"]`)).toHaveAttribute("aria-pressed", "true");
 
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("dialog").locator("input[name=q]").fill("Nav memo");
@@ -45,7 +45,7 @@ test("opens pages in place and restores them from history", async ({ page, reque
 test("settings sections and writes stay in place", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => ((window as Marked).kept = true));
-  await page.locator("#sidebar [data-popup=brand]").click();
+  await page.locator("#sidebar [data-popup=account]").click();
   await page.locator(".mu-positioner").getByRole("link", { name: "Settings" }).click();
   await expect(page.locator("[data-section=my-account]")).toBeVisible();
   await page.locator("#sidebar").getByRole("link", { name: "Preferences" }).click();

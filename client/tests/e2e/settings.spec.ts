@@ -46,9 +46,7 @@ test("sets the account's nickname and avatar, and the server's name and icon", a
   const avatar = page.locator("[data-section=my-account] img");
   await expect(avatar).toHaveAttribute("src", /\/avatar\?v=/);
   expect(await avatar.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(4);
-  await page.locator("[data-popup=brand]").first().click();
-  await expect(page.locator(".mu-positioner")).toContainText("Sam");
-  await page.keyboard.press("Escape");
+  await expect(page.locator("#sidebar footer")).toContainText("Sam");
 
   await page.goto(`/memos/${await memo(request, "by Sam")}`);
   const creator = page.locator("[data-slot=memo-header-meta]").first();
@@ -65,15 +63,15 @@ test("sets the account's nickname and avatar, and the server's name and icon", a
   await server.locator("#icon-url").fill("/favicon.svg");
   await server.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveTitle("Settings · Field Notes");
-  await expect(page.locator("#sidebar [data-popup=brand]")).toContainText("Field Notes");
-  await expect(page.locator("#sidebar [data-popup=brand] img")).toHaveAttribute("src", "/favicon.svg");
+  await expect(page.locator("#sidebar .memos-brand-trigger")).toContainText("Field Notes");
+  await expect(page.locator("#sidebar .memos-brand-trigger img")).toHaveAttribute("src", "/favicon.svg");
   await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.svg");
 
   await page.locator("[data-edit-profile]").click();
   await page.getByRole("button", { name: "Restore" }).click();
   await page.getByRole("dialog", { name: "Customize instance" }).getByRole("button", { name: "Save" }).click();
-  await expect(page.locator("#sidebar [data-popup=brand]")).toContainText("Memos");
-  await expect(page.locator("#sidebar [data-popup=brand] .memos-mark")).toBeVisible();
+  await expect(page.locator("#sidebar .memos-brand-trigger")).toContainText("Memos");
+  await expect(page.locator("#sidebar .memos-brand-trigger .memos-mark")).toBeVisible();
 });
 
 test("tag rules color tags and blur their memos and those of child tags", async ({ page, request }) => {

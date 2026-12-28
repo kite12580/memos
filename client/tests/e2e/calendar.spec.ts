@@ -73,11 +73,11 @@ test("marks the searched day in the sidebar calendar", async ({ page, request })
   await memo(request, "Sidebar day memo");
   await page.goto(`/?q=on:${today()}`);
   const day = page.locator(`#sidebar-stats a[href$="on%3A${today()}"]`);
-  await expect(day).toHaveAttribute("aria-label", / \(selected\)$/);
+  await expect(day).toHaveAttribute("aria-pressed", "true");
   await expect(day.locator("span").first()).toHaveClass(/bg-mu-primary text-mu-on-primary/);
   await page.getByRole("button", { name: "Next month" }).first().click();
   await page.getByRole("button", { name: "Previous month" }).first().click();
-  await expect(page.locator(`#sidebar-stats a[href$="on%3A${today()}"]`)).toHaveAttribute("aria-label", / \(selected\)$/);
+  await expect(page.locator(`#sidebar-stats a[href$="on%3A${today()}"]`)).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a sidebar tag narrows the month and its days", async ({ page, request }) => {

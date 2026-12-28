@@ -80,8 +80,11 @@ function onPopup(trigger: HTMLElement) {
   switch (kind) {
     case "memo-menu":
       return actions().then((a) => a.openMemoMenu(trigger));
-    case "brand":
-      return openTemplate(trigger, "tpl-brand", "bottom", "start");
+    case "account":
+      return openTemplate(trigger, "tpl-user-menu", "top", "start", (p) => {
+        const rail = trigger.closest("footer")!;
+        p.style.width = `${rail.clientWidth - 24}px`;
+      }, trigger.parentElement!);
     case "display":
       return ui().then((u) => openTemplate(trigger, "tpl-display", "bottom", "start", (p) => requestAnimationFrame(() => u.keySegmented($("[data-segmented]", p)!)), trigger.parentElement!));
     case "tags-menu":
@@ -234,7 +237,7 @@ function initTagTree() {
       item.firstElementChild!.setAttribute("aria-expanded", String(open));
       const toggle = $("[data-toggle]", item)!;
       toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", `${open ? tree.dataset.collapse : tree.dataset.expand} ${toggle.dataset.name}`);
+      toggle.setAttribute("aria-label", (open ? tree.dataset.collapse! : tree.dataset.expand!).replace("{{name}}", toggle.dataset.name!));
       const chevron = $(".lucide-chevron-right", toggle)!;
       chevron.classList.toggle("rotate-90", open);
       chevron.classList.toggle("rtl:rotate-180", !open);

@@ -120,7 +120,16 @@ function pruneUiStyles() {
     }
     return [...parts, sel.slice(start)];
   };
-  const keptSelectors = (sel) => topLevel(sel).filter((one) => (one.match(/\.mu-[a-z0-9-]+/g) ?? []).every((c) => known(c.slice(1)))).join(",");
+  const group = /:(is|where|has|not)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g;
+  const canMatch = (sel) => {
+    let possible = true;
+    const own = sel.replace(group, (_, name, list) => {
+      possible &&= name === "not" || topLevel(list).some(canMatch);
+      return "";
+    });
+    return possible && (own.match(/\.mu-[a-z0-9-]+/g) ?? []).every((c) => known(c.slice(1)));
+  };
+  const keptSelectors = (sel) => topLevel(sel).filter(canMatch).join(",");
   let i = 0;
   const block = (depth) => {
     let text = "";

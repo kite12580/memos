@@ -79,12 +79,21 @@ pub fn mark(width: u32, height: u32) -> Html {
     ))
 }
 
-/// The 20px slot sidebar rows put their icon in.
-pub fn row_icon(name: &str) -> Html {
+fn slot(name: &str, size: &str) -> Html {
     Html(format!(
         r##"<span class="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">{}</span>"##,
-        icon(name, "mu-icon me-auto shrink-0 group-data-checked:text-mu-primary")
+        icon(name, &format!("{size} me-auto shrink-0 text-mu-text-secondary/70 group-data-current:text-current group-data-checked:text-mu-primary"))
     ))
+}
+
+/// The 20px slot sidebar rows put their icon in.
+pub fn row_icon(name: &str) -> Html {
+    slot(name, "mu-icon")
+}
+
+/// A tag row's #, one icon step below the other rows'.
+pub fn tag_mark() -> Html {
+    slot("hash", "mu-icon-sm")
 }
 
 pub fn human_size(bytes: i64) -> String {

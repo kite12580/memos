@@ -1,6 +1,6 @@
 //! Compiles the memos locale files into string tables holding only the keys
 //! the templates, the server and the client use. A key is used where the
-//! source says `t.s("key")`, `t.n("key", …)`, `t.f("key", …)` or, in the
+//! source says `t.s("key")`, `t.n("key", …)`, `t.f("key", …)`, `t.named("key", …)` or, in the
 //! client, `t("key")`. Missing translations fall back to English here, so
 //! a lookup at runtime is an index into a static array.
 
@@ -86,7 +86,7 @@ fn main() {
     files(&root.join("src"), &["rs"], &mut sources);
     for f in &sources {
         let src = fs::read_to_string(f).unwrap();
-        keys_in(&src, &["t.s(", "t.n(", "t.f("], &mut server_keys);
+        keys_in(&src, &["t.s(", "t.n(", "t.f(", "t.named("], &mut server_keys);
     }
     let mut client = vec![];
     files(&client_src, &["ts"], &mut client);

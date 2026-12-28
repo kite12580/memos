@@ -169,6 +169,11 @@ impl T {
         interpolate(self.s(key), args)
     }
 
+    /// The string for `key` with its `{{name}}` filled in.
+    pub fn named(&self, key: &'static str, name: &str) -> String {
+        self.f(key, &[("name", name)])
+    }
+
     /// The plural form of `key` for `count`, with `{{count}}` filled in.
     pub fn n(&self, key: &'static str, count: impl std::borrow::Borrow<i64>) -> String {
         let count = *count.borrow();

@@ -123,7 +123,7 @@ test("opens and closes a submenu with the arrow keys", async ({ page, request })
 
 test("a submenu opened by hover leaves focus on its trigger", async ({ page }) => {
   await page.goto("/");
-  await page.locator("[data-popup=brand]").first().click();
+  await page.locator("[data-popup=account]").first().click();
   const theme = page.locator("[data-submenu=tpl-theme-menu]");
   await theme.hover();
   await expect(page.locator("[data-key=theme]").first()).toBeVisible();
