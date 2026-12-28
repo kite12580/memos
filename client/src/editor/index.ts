@@ -532,6 +532,7 @@ export async function editCard(card: HTMLElement) {
   article.replaceChildren(body);
   const key = `memos-lite-draft:edit:${uid}`;
   const restore = () => {
+    session.onChange = undefined;
     localStorage.removeItem(key);
     session.destroy();
     article.style.minHeight = "";
@@ -540,8 +541,7 @@ export async function editCard(card: HTMLElement) {
   const session: Session = new Session(
     composer,
     (html) => {
-      localStorage.removeItem(key);
-      session.destroy();
+      restore();
       fresh.delete(uid);
       replaceCard(card, html);
       void refreshChrome();

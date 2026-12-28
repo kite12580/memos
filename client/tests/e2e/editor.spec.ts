@@ -249,3 +249,20 @@ test("editing a memo lists its links with their dates and the memos linking to i
   await link.getByRole("button", { name: "Remove relation" }).click();
   await expect(link).toHaveCount(0);
 });
+
+test("edits a memo twice without leaving the page", async ({ page, request }) => {
+  const { uid } = await (await request.post("/api/memos", { ...auth, data: { content: "once" } })).json();
+  await page.goto(`/memos/${uid}`);
+  const card = page.locator(`article#m-${uid}`);
+  for (const text of ["once twice", "once twice thrice"]) {
+    await card.locator("[data-popup=memo-menu]").click();
+    await page.locator("[role=menu] [data-action=edit]").click();
+    await card.locator(".memo-editor-root").click();
+    await expect(card.locator("[role=status]")).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(` ${text.split(" ").pop()}`);
+    await card.locator("[data-action=save]").click();
+    await expect(card.locator("[data-composer]")).toHaveCount(0);
+    await expect(card.locator(".memo-content-root")).toHaveText(text);
+  }
+});
