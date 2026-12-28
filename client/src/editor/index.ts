@@ -11,7 +11,7 @@ import { toastError } from "../lib/toast";
 import { articleOf, fresh, initClamps, markFresh, replaceCard } from "../lib/cards";
 import { refreshChrome } from "../lib/actions";
 import { layoutGrid } from "../lib/list";
-import { MEMO_EDITOR_THEME, MEMO_FOCUS_EDITOR_THEME, memoEditorLabels, memoExtensions, memoResolveUrl, memoSanitizeHtml, memoTagOptions } from "../memos/memo-markdown";
+import { MEMO_EDITOR_THEME, memoEditorLabels, memoExtensions, memoResolveUrl, memoSanitizeHtml, memoTagOptions } from "../memos/memo-markdown";
 import { MEMO_MARKDOWN } from "../memos/memo-ast";
 import { extractManagedAttachmentUIDs } from "../memos/managed-attachment";
 import { renderHTML } from "./render";
@@ -21,7 +21,11 @@ import { wireExtras } from "./extras";
 import { insertLocalImages, splitInline } from "./inline";
 
 declare const RENDER_VERSION: string;
+declare const EDITOR_CSS: string;
 
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(EDITOR_CSS);
+document.adoptedStyleSheets.push(sheet);
 
 interface Saved {
   content: string;
@@ -310,7 +314,6 @@ export class Session {
         $("[data-focus-exit]", this.el)?.remove();
         $("[data-timestamp]", this.el)?.parentElement?.classList.replace("h-10", "h-6");
       }
-      this.editor.setOptions({ theme: on ? MEMO_FOCUS_EDITOR_THEME : MEMO_EDITOR_THEME });
     };
     const height = this.el.getBoundingClientRect().height;
     if (document.startViewTransition && !this.hosted) {

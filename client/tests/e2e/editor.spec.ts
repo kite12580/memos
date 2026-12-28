@@ -104,6 +104,18 @@ test("renders memos from the API again in the browser", async ({ page, request }
   await expect.poll(async () => (await (await request.get(`/memos/${uid}`)).text()).includes(`id="m-${uid}"`) && !(await (await request.get(`/memos/${uid}`)).text()).includes("data-stale")).toBe(true);
 });
 
+test("shows ==highlights==, <mark> and a div's background tile, and unsupported HTML as source", async ({ page, request }) => {
+  const content = '==hot== and <mark>warm</mark>\n\n<div style="background: #fff; padding: 99px; position: fixed">tile</div>\n\n<object data="x">old</object>';
+  const { uid } = await (await request.post("/api/memos", { ...auth, data: { content } })).json();
+  await page.goto(`/memos/${uid}`);
+  const body = page.locator(`article#m-${uid} .memo-content-root`);
+  await expect(body.locator("mark")).toHaveText(["hot", "warm"]);
+  const tile = body.locator("div[data-theme=light]");
+  await expect(tile).toHaveText("tile");
+  await expect(tile).toHaveAttribute("style", /^background-color: rgb\(255, 255, 255\); padding: 32px;?$/);
+  await expect(body).toContainText('<object data="x">');
+});
+
 test("highlights the searched words in memo bodies", async ({ page, request }) => {
   await request.post("/api/memos", { ...auth, data: { content: "a Zebracorn appears" } });
   await page.goto("/?q=zebracorn");

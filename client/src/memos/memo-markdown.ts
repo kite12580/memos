@@ -137,6 +137,8 @@ export const MEMO_EDITOR_THEME: Theme = (() => {
     },
     classes: {
       heading: headingClasses,
+      bold: "font-semibold",
+      strike: "text-mu-text-secondary decoration-1",
       code: markdownStyles.inlineCode,
       codeBlock: markdownStyles.codeBlock,
       taskList: markdownStyles.taskList,
@@ -145,11 +147,6 @@ export const MEMO_EDITOR_THEME: Theme = (() => {
     },
   };
 })();
-
-export const MEMO_FOCUS_EDITOR_THEME: Theme = {
-  ...MEMO_EDITOR_THEME,
-  tokens: { ...MEMO_EDITOR_THEME.tokens, fontSize: 17, lineHeight: 28 },
-};
 
 /** The editor's UI strings in the user's language. */
 export const memoEditorLabels = (t: Translate): Partial<Labels> => ({

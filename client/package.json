@@ -9,17 +9,17 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@pierre/highlights": "0.5.2",
-    "@usememos/canvas": "26.11.3",
-    "@usememos/editor": "26.11.6",
-    "@usememos/ui": "26.11.26",
+    "@pierre/highlights": "0.6.0",
+    "@usememos/canvas": "26.12.5",
+    "@usememos/editor": "26.12.3",
+    "@usememos/ui": "26.12.2",
     "dompurify": "3.5.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@tailwindcss/cli": "4.3.5",
     "esbuild": "0.28.2",
-    "lucide-static": "1.78.0",
+    "lucide-static": "1.80.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"
   }

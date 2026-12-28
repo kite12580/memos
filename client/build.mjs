@@ -22,7 +22,7 @@ const hash = (data) => createHash("sha256").update(data).digest("base64url").sli
 const renderVersion = hash(
   pkg("@usememos/editor").version +
     pkg("@pierre/highlights").version +
-    ["src/editor/render.ts", "src/memos/memo-markdown.ts", "src/memos/markdownStyles.ts", "src/memos/code-highlight.ts"]
+    ["src/editor/render.ts", "src/memos/memo-markdown.ts", "src/memos/markdownStyles.ts", "src/memos/code-highlight.ts", "src/memos/sanitized-html.ts", "src/memos/html-sanitize-schema.ts"]
       .map((f) => readFileSync(join(root, f), "utf8"))
       .join(""),
 );
@@ -51,6 +51,25 @@ execFileSync(join(root, "node_modules/.bin/tailwindcss"), ["-i", ".build/preview
 });
 const previewCss = readFileSync(join(root, ".build/preview.out.css"), "utf8");
 
+// The editor package's rules for its own UI (menus, toolbars, handles) and src/styles/editor.css
+// load with the editor; those for a memo's text stay in app.css.
+const editorStyles = readFileSync(join(root, "node_modules/@usememos/editor/dist/style.css"), "utf8");
+const editorRules = [];
+for (let i = 0; i < editorStyles.length; ) {
+  const start = i;
+  for (let depth = 0; i < editorStyles.length; ) {
+    const c = editorStyles[i++];
+    if (c === "{") depth++;
+    else if (c === "}" && !--depth) break;
+  }
+  editorRules.push(editorStyles.slice(start, i));
+}
+const isText = (rule) => /\.mbe-(root|icon)\b/.test(rule) || !/\.mbe-/.test(rule);
+writeFileSync(join(root, ".build/editor-text.css"), editorRules.filter(isText).join("\n"));
+const editorCss = (
+  await esbuild.transform([...editorRules.filter((r) => !isText(r)), readFileSync(join(root, "src/styles/editor.css"), "utf8")].join("\n"), { loader: "css", minify: true })
+).code;
+
 const result = await esbuild.build({
   absWorkingDir: root,
   entryPoints: { boot: "src/boot.ts" },
@@ -65,7 +84,7 @@ const result = await esbuild.build({
   chunkNames: "c-[hash]",
   assetNames: "a-[hash]",
   loader: { ".css": "empty", ".wasm": "file" },
-  define: { RENDER_VERSION: JSON.stringify(renderVersion), PREVIEW_CSS: JSON.stringify(previewCss) },
+  define: { RENDER_VERSION: JSON.stringify(renderVersion), PREVIEW_CSS: JSON.stringify(previewCss), EDITOR_CSS: JSON.stringify(editorCss) },
   metafile: true,
   logLevel: "warning",
 });
@@ -136,9 +155,9 @@ function pruneUiStyles() {
         if (!head.startsWith("@keyframes")) i = end + 1;
         text += `${head}{${inner}}`;
       } else {
-        const end = css.indexOf("}", i);
-        const body = css.slice(i, end);
-        i = end + 1;
+        const start = i;
+        for (let depth = 1; depth; i++) depth += css[i] === "{" ? 1 : css[i] === "}" ? -1 : 0;
+        const body = css.slice(start, i - 1);
         const kept = keptSelectors(head);
         if (kept) text += `${kept}{${body}}`;
       }

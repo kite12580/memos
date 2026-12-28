@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { ALLOWED_ATTRIBUTES, ALLOWED_TAGS, allowedAttributeValue, isTrustedIframeSrc } from "./html-sanitize-schema";
+import { ALLOWED_ATTRIBUTES, ALLOWED_TAGS, allowedAttributeValue, isTrustedIframeSrc, parseTileStyle } from "./html-sanitize-schema";
 import { markdownStyles } from "./markdownStyles";
 import { cn } from "./cn";
 
@@ -25,7 +25,10 @@ const normalizeSources = (root: ParentNode): void => {
   }
 };
 
-/** Memo-view styling and safe defaults for the few elements that need them; false drops the element. */
+/** A `div` that kept a style is a tile (`parseTileStyle`): the sanitizer leaves a style on nothing else. */
+const TILE = "div[style]";
+
+/** Memo-view styling and safe defaults for the few elements that need them; false tells the editor to show source. */
 const finishElement = (element: Element): boolean => {
   switch (element.localName) {
     case "a":
@@ -39,8 +42,18 @@ const finishElement = (element: Element): boolean => {
       element.setAttribute("loading", "lazy");
       element.setAttribute("decoding", "async");
       element.setAttribute("referrerpolicy", "no-referrer");
-      element.className = cn(markdownStyles.image, element.className);
+      // A tile's padding is the space around its picture, and the tile has the rounded corners.
+      element.className = cn(element.closest(TILE) ? "max-w-full" : markdownStyles.image, element.className);
       break;
+    case "div": {
+      const tile = parseTileStyle(element.getAttribute("style") ?? "");
+      if (!tile) break;
+      // A tile is as wide as what it holds. Its color is the same in every theme, so the text on an
+      // opaque one takes the tokens of the theme its background belongs to and stays readable.
+      element.className = cn("w-fit max-w-full", tile.tone && "text-mu-text", element.className);
+      if (tile.tone) element.setAttribute("data-theme", tile.tone);
+      break;
+    }
     case "iframe":
       if (!isTrustedIframeSrc(element.getAttribute("src") ?? "")) return false;
       // Share snippets without a size (Bilibili's) would otherwise render at the browser's 300×150.
@@ -72,12 +85,15 @@ purify.addHook("uponSanitizeAttribute", (node, data) => {
 });
 
 /**
- * Raw HTML in a memo, such as a `<details>` section or a trusted video embed, as the memo
- * view shows it: the editor's `sanitizeHtml`. Gets the HTML parsed into a fragment that is
- * not in the page and removes, in place, what memos does not allow; text stays, so the
- * Markdown between the tags, which the editor renders itself, keeps its place.
+ * Return null to let the editor show the original HTML block or inline run when
+ * sanitizing would discard its contents. Serializing the parsed DOM would add
+ * missing end tags and rewrite the author's attributes. Ordinary wrappers such
+ * as picture still go through DOMPurify so their allowed children survive.
  */
-export function sanitizeMemoHtml(tree: DocumentFragment): DocumentFragment {
+export function sanitizeMemoHtml(tree: DocumentFragment): DocumentFragment | null {
+  // A lone closing tag can leave an empty fragment after browser parsing.
+  if (!tree.hasChildNodes()) return null;
+  if (tree.querySelector("embed, math, noembed, noframes, noscript, object, plaintext, script, style, svg, template, xmp")) return null;
   normalizeSources(tree);
   // DOMPurify sanitizes an element in place, not a fragment, so the tree goes into one for the pass.
   const root = (tree.ownerDocument ?? document).createElement("div");
@@ -86,7 +102,7 @@ export function sanitizeMemoHtml(tree: DocumentFragment): DocumentFragment {
   // the script-capable ones, so a custom URI such as `obsidian://` keeps its `href`.
   purify.sanitize(root, { ALLOWED_TAGS, ALLOWED_ATTR: ALLOWED_ATTRIBUTES, IN_PLACE: true, ALLOW_UNKNOWN_PROTOCOLS: true });
   for (const element of Array.from(root.querySelectorAll("*"))) {
-    if (!finishElement(element)) element.remove();
+    if (!finishElement(element)) return null;
   }
   tree.append(...root.childNodes);
   return tree;
