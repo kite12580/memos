@@ -241,7 +241,7 @@ export function openPopup(trigger: HTMLElement, popup: HTMLElement, side: Side =
   const positioner = document.createElement("div");
   positioner.className = "mu-positioner";
   positioner.setAttribute("role", "presentation");
-  const fixed = trigger.closest("aside") || trigger.closest<HTMLElement>(".mu-positioner")?.style.position === "fixed";
+  const fixed = trigger.closest("aside, [data-select-bar]") || trigger.closest<HTMLElement>(".mu-positioner")?.style.position === "fixed";
   positioner.style.cssText = `position:${fixed ? "fixed" : "absolute"};top:0;left:0`;
   positioner.append(popup);
   document.body.append(positioner);

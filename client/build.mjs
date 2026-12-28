@@ -27,29 +27,36 @@ const renderVersion = hash(
       .join(""),
 );
 
-// The attachment preview carries the utilities only it uses (app.css skips its sources), so they
-// cost the first page nothing. A word another source also has stays in app.css, which keeps the
-// sheets from overriding each other's rules.
+// The attachment preview and the memo selection carry the utilities only they use (app.css skips
+// their sources), so they cost the first page nothing. A word another source also has stays in
+// app.css, which keeps the sheets from overriding each other's rules.
 const sourceFiles = (dir, exts) =>
   readdirSync(join(root, dir), { recursive: true })
     .filter((f) => exts.some((e) => f.endsWith(e)))
     .map((f) => join(root, dir, f));
-const previewSources = ["src/preview.ts", "../server/templates/partials/attachment_details.html"].map((f) => join(root, f));
+const lazySources = {
+  preview: ["src/preview.ts", "../server/templates/partials/attachment_details.html"].map((f) => join(root, f)),
+  select: [join(root, "src/select.ts")],
+};
 const words = (files) => new Set(files.flatMap((f) => readFileSync(f, "utf8").split(/[\s"'`<>={}]+/)));
-const shared = words(
-  [...sourceFiles("../server/templates", [".html"]), ...sourceFiles("../server/src", [".rs"]), ...sourceFiles("src", [".ts", ".css"])].filter((f) => !previewSources.includes(f)),
-);
-const previewOnly = [...words(previewSources)].filter((w) => !shared.has(w) && /^!?[a-z][a-z0-9:./%-]*$/.test(w.replace(/\[[^\]]*\]/g, "x")));
 mkdirSync(join(root, ".build"), { recursive: true });
-writeFileSync(
-  join(root, ".build/preview.css"),
-  `@import "tailwindcss/theme" layer(theme);\n@import "tailwindcss/utilities" layer(utilities) source(none);\n@import "@usememos/ui/tailwind.css";\n@source inline("${previewOnly.join(" ")}");\n`,
+const shared = words(
+  [...sourceFiles("../server/templates", [".html"]), ...sourceFiles("../server/src", [".rs"]), ...sourceFiles("src", [".ts", ".css"])].filter((f) => !Object.values(lazySources).flat().includes(f)),
 );
-execFileSync(join(root, "node_modules/.bin/tailwindcss"), ["-i", ".build/preview.css", "-o", ".build/preview.out.css", "--minify"], {
-  cwd: root,
-  stdio: ["ignore", "ignore", "inherit"],
-});
-const previewCss = readFileSync(join(root, ".build/preview.out.css"), "utf8");
+function lazyUtilities(name) {
+  const only = [...words(lazySources[name])].filter((w) => !shared.has(w) && /^!?-?[a-z][a-z0-9:./%-]*$/.test(w.replace(/\[[^\]]*\]|-\([^)]*\)/g, "x")));
+  writeFileSync(
+    join(root, `.build/${name}.css`),
+    `@import "tailwindcss/theme" layer(theme);\n@import "tailwindcss/utilities" layer(utilities) source(none);\n@import "@usememos/ui/tailwind.css";\n@source inline("${only.join(" ")}");\n`,
+  );
+  execFileSync(join(root, "node_modules/.bin/tailwindcss"), ["-i", `.build/${name}.css`, "-o", `.build/${name}.out.css`, "--minify"], {
+    cwd: root,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  return readFileSync(join(root, `.build/${name}.out.css`), "utf8");
+}
+const previewCss = lazyUtilities("preview");
+const selectCss = lazyUtilities("select");
 
 // The editor package's rules for its own UI (menus, toolbars, handles) and src/styles/editor.css
 // load with the editor; those for a memo's text stay in app.css.
@@ -73,6 +80,8 @@ const editorCss = (
 const minified = async (text) => (await esbuild.transform(text, { loader: "css", minify: true })).code;
 const { toast, drawer } = pruneUiStyles();
 const lazyCss = {
+  PREVIEW_CSS: JSON.stringify(previewCss),
+  SELECT_CSS: JSON.stringify(selectCss),
   TOAST_CSS: JSON.stringify(await minified(toast)),
   DRAWER_CSS: JSON.stringify(await minified(drawer)),
   REACTION_CSS: JSON.stringify(await minified(readFileSync(join(root, "src/styles/reaction-pop.css"), "utf8"))),
@@ -92,7 +101,7 @@ const result = await esbuild.build({
   chunkNames: "c-[hash]",
   assetNames: "a-[hash]",
   loader: { ".css": "empty", ".wasm": "file" },
-  define: { RENDER_VERSION: JSON.stringify(renderVersion), PREVIEW_CSS: JSON.stringify(previewCss), EDITOR_CSS: JSON.stringify(editorCss), ...lazyCss },
+  define: { RENDER_VERSION: JSON.stringify(renderVersion), EDITOR_CSS: JSON.stringify(editorCss), ...lazyCss },
   metafile: true,
   logLevel: "warning",
 });

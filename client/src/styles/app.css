@@ -13,7 +13,8 @@
 @source "../../../server/templates";
 @source "../../../server/src";
 @source "../";
-/* build.mjs gives the attachment preview a stylesheet of its own. */
+/* build.mjs gives the attachment preview and the memo selection stylesheets of their own. */
+@source not "../select.ts";
 @source not "../preview.ts";
 @source not "../../../server/templates/partials/attachment_details.html";
 

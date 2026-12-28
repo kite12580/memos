@@ -210,6 +210,7 @@ impl App {
                     .with("vary", "Cookie, Accept-Language")
             }
             (_, true, ["memos"]) => actions::create(self, &req).await,
+            (_, true, ["memos", "batch"]) => actions::batch(self, &req).await,
             (_, true, ["memos", uid]) => actions::update(self, &req, uid).await,
             (_, true, ["memos", uid, "html"]) => actions::set_html(self, &req, uid).await,
             (_, true, ["memos", uid, "pin"]) => actions::flag(self, &req, uid, crate::db::memos::Flag::Pinned).await,

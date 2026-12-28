@@ -1,7 +1,8 @@
 // Loaded on demand so it stays out of the first page's script budget.
 
 import { $, $$, adoptStyles, go, post, reload, strings } from "./dom";
-import { type Anchor, closeLayer, openDialog, openTemplate, restoreTo } from "./popup";
+import { type Anchor, openTemplate, restoreTo } from "./popup";
+import { confirmDelete } from "./confirm";
 import { formatTimes } from "./time";
 import { toast, toastError } from "./toast";
 import { layoutGrid } from "./list";
@@ -21,8 +22,8 @@ async function cardAction(card: HTMLElement, path: string, body: unknown) {
   }
 }
 
-function removeCard(card: HTMLElement) {
-  card.remove();
+export function removeCards(cards: HTMLElement[]) {
+  for (const card of cards) card.remove();
   layoutGrid();
   void refreshChrome();
 }
@@ -66,7 +67,7 @@ export async function archive(card: HTMLElement, on: boolean) {
     await post(`/memos/${uid}/archive`, { on });
     const done = on ? strings.archived : strings.restored;
     if (card.closest("#memo-list, [data-day-cards]")) {
-      removeCard(card);
+      removeCards([card]);
       toast(done);
     } else {
       sessionStorage.setItem("toast", done);
@@ -77,22 +78,12 @@ export async function archive(card: HTMLElement, on: boolean) {
   }
 }
 
-export function confirmDelete(card: HTMLElement) {
-  openDialog("tpl-confirm", (root) => {
-    $("[data-slot=title]", root)!.textContent = strings.deleteConfirm;
-    $("[data-slot=description]", root)!.textContent = strings.deleteDescription;
-    $("[data-slot=ok]", root)!.textContent = strings.delete;
-    $("[data-action=dialog-ok]", root)!.addEventListener("click", async () => {
-      closeLayer(root);
-      try {
-        await post(`/memos/${card.dataset.card}/delete`);
-        toast(strings.deleted);
-        if (card.closest("#memo-list, [data-comments], [data-day-cards]")) removeCard(card);
-        else go(`${document.body.dataset.base}/`);
-      } catch (e) {
-        toastError(e);
-      }
-    });
+export function deleteMemo(card: HTMLElement) {
+  confirmDelete(strings.deleteConfirm, strings.deleteDescription, async () => {
+    await post(`/memos/${card.dataset.card}/delete`);
+    toast(strings.deleted);
+    if (card.closest("#memo-list, [data-comments], [data-day-cards]")) removeCards([card]);
+    else go(`${document.body.dataset.base}/`);
   });
 }
 
@@ -133,7 +124,7 @@ export function openMemoMenu(trigger: HTMLElement, at?: Anchor) {
   if (!card) return;
   const article = articleOf(card);
   const comment = !!card.closest("[data-comments]");
-  const flags: Record<string, boolean> = { comment, detail: !comment && !!$("[data-memo-comments-section]") };
+  const flags: Record<string, boolean> = { comment, list: !!card.closest("#memo-list"), detail: !comment && !!$("[data-memo-comments-section]") };
   const state = (key: string) => flags[key] ?? article.hasAttribute(`data-${key}`);
   openTemplate(trigger, "tpl-memo-menu", "bottom", at ? "start" : "end", (popup) => {
     popup.dataset.for = card.dataset.card;

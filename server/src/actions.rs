@@ -208,6 +208,44 @@ pub async fn delete(app: &Arc<App>, uid: &str) -> Response {
     }
 }
 
+/// Archives, restores or deletes the memos in `uids` together, skipping those already gone.
+pub async fn batch(app: &Arc<App>, req: &Request) -> Response {
+    let b = body(req);
+    let archive = match b["action"].as_str() {
+        Some("archive") => Some(true),
+        Some("restore") => Some(false),
+        Some("delete") => None,
+        _ => return Response::error(400, "unknown action"),
+    };
+    let uids: Vec<String> = b["uids"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).map(str::to_string).collect();
+    let now = (app.now)();
+    let res = app
+        .db
+        .tx(move |c| {
+            let mut files = vec![];
+            for uid in &uids {
+                match archive {
+                    Some(on) => {
+                        memos::set_flag(c, uid, Flag::Archived, on, now)?;
+                    }
+                    None => files.extend(memos::delete(c, uid)?.unwrap_or_default()),
+                }
+            }
+            Ok(files)
+        })
+        .await;
+    match res {
+        Ok(files) => {
+            for f in files {
+                crate::files::remove_files(app, &f);
+            }
+            app.changed();
+            Response::new(204)
+        }
+        Err(e) => e.into(),
+    }
+}
+
 /// The memo's content and HTML after `change`, which gets both and returns
 /// both, saved at revision `rev`.
 async fn rewrite(

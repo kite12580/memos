@@ -6,8 +6,14 @@ declare const TOAST_CSS: string;
 
 adoptStyles(TOAST_CSS);
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 const LIMIT = 3;
 const TIMEOUT = 5000;
+const ACTION_TIMEOUT = 8000;
 
 let expanded = false;
 
@@ -42,7 +48,7 @@ function initViewport(viewport: HTMLElement) {
   viewport.addEventListener("focusout", (e) => viewport.contains(e.relatedTarget as Node) || set(false));
 }
 
-export function toast(message: string, type: "success" | "danger" = "success") {
+export function toast(message: string, type: "success" | "danger" = "success", action?: ToastAction) {
   const viewport = $("#toasts");
   if (!viewport) return;
   initViewport(viewport);
@@ -52,7 +58,7 @@ export function toast(message: string, type: "success" | "danger" = "success") {
   el.setAttribute("role", "dialog");
   el.tabIndex = 0;
   el.style.cssText = "--toast-swipe-movement-x:0px;--toast-swipe-movement-y:0px;--toast-index:0;--toast-offset-y:0px";
-  el.innerHTML = `<div class="mu-toast-content">${icon(type === "success" ? "circle-check" : "circle-alert", "mu-toast-icon")}<div class="mu-toast-text"><h2 class="mu-toast-title mu-label"></h2></div><button type="button" aria-label="${strings.close}" class="mu-button mu-button-ghost mu-button-icon mu-base mu-s-sm mu-focus mu-toast-close">${icon("x", "")}</button></div>`;
+  el.innerHTML = `<div class="mu-toast-content">${icon(type === "success" ? "circle-check" : "circle-alert", "mu-toast-icon")}<div class="mu-toast-text"><h2 class="mu-toast-title mu-label"></h2></div>${action ? '<button type="button" data-run="" class="mu-toast-action mu-button mu-button-neutral mu-base mu-s-sm mu-focus"></button>' : ""}<button type="button" aria-label="${strings.close}" class="mu-button mu-button-ghost mu-button-icon mu-base mu-s-sm mu-focus mu-toast-close">${icon("x", "")}</button></div>`;
   el.querySelector("h2")!.textContent = message;
   viewport.append(el);
   el.style.setProperty("--toast-height", `${el.offsetHeight || 56}px`);
@@ -65,9 +71,17 @@ export function toast(message: string, type: "success" | "danger" = "success") {
     layout(viewport);
     setTimeout(() => el.remove(), 300);
   };
-  el.querySelector("button")!.addEventListener("click", close);
+  el.querySelector(".mu-toast-close")!.addEventListener("click", close);
+  if (action) {
+    const button = el.querySelector("[data-run]")!;
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      close();
+      action.run();
+    });
+  }
   const expire = () => (expanded ? (timer = window.setTimeout(expire, 1000)) : close());
-  if (type === "success") timer = window.setTimeout(expire, TIMEOUT);
+  if (type === "success") timer = window.setTimeout(expire, action ? ACTION_TIMEOUT : TIMEOUT);
 }
 
 export const toastError = (e: unknown) => toast(e instanceof Error && e.message ? e.message : strings.error, "danger");

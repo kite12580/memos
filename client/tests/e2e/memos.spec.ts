@@ -148,3 +148,40 @@ test("a secondary click on a card opens its menu there and Escape returns to the
   await card.locator("a.mbe-link, .memo-content-root a").first().click({ button: "right" });
   await expect(menu).toHaveCount(0);
 });
+
+test("archives several memos at once, brings them back and deletes them", async ({ page, request }) => {
+  const uids = [await memo(request, "batch one #batch"), await memo(request, "batch two #batch"), await memo(request, "batch three #batch")];
+  await page.goto("/?q=%23batch");
+  const card = (i: number) => page.locator(`[data-card="${uids[i]}"]`);
+  const pick = (i: number) => card(i).locator("[data-pick]");
+  const bar = page.locator("[data-select-bar]");
+  await card(0).locator("[data-popup=memo-menu]").click();
+  await page.getByRole("menuitem", { name: "Select" }).click();
+  await expect(pick(0)).toBeFocused();
+  await expect(pick(0)).toHaveAttribute("aria-pressed", "true");
+  await pick(1).click();
+  await expect(bar).toContainText("2 selected");
+  await bar.getByRole("button", { name: "Archive" }).click();
+  await expect(page.locator("#memo-list [data-card]")).toHaveCount(1);
+  await expect(bar).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("#memo-list [data-card]")).toHaveCount(3);
+
+  await card(0).locator("[data-popup=memo-menu]").click();
+  await page.getByRole("menuitem", { name: "Select" }).click();
+  await expect(pick(0)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(bar).toHaveCount(0);
+  await expect(card(0)).toBeFocused();
+
+  await card(0).locator("[data-popup=memo-menu]").click();
+  await page.getByRole("menuitem", { name: "Select" }).click();
+  await bar.getByRole("button", { name: "1 selected" }).click();
+  await page.getByRole("menuitem", { name: "Select all loaded (3)" }).click();
+  await bar.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Delete selected memos (3)?");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator("#memo-list [data-card]")).toHaveCount(0);
+  await expect(page.locator("#memo-list")).toContainText("No matching memos");
+});

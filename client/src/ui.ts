@@ -2,9 +2,10 @@
 
 import { $, $$, adoptStyles, base, fromHTML, go, post, reload as softReload, request, strings } from "./lib/dom";
 import { formatTimes } from "./lib/time";
-import { type Anchor, closeAll, closeLayer, enter, openDialog, openPopup, openTemplate, restore, snapshot } from "./lib/popup";
+import { type Anchor, closeAll, enter, openDialog, openPopup, openTemplate, restore, snapshot } from "./lib/popup";
 import { toast, toastError } from "./lib/toast";
 import { icon } from "./lib/icon";
+import { confirmDelete } from "./lib/confirm";
 import { articleOf, cardOf, wireCards } from "./lib/cards";
 
 declare const DRAWER_CSS: string;
@@ -408,23 +409,13 @@ export function openViewMenu(trigger: HTMLElement) {
       if (!action) return;
       closeAll();
       if (action === "edit") return go(`${base}/views#edit-${view}`);
-      openDialog("tpl-confirm", (root) => {
-        $("[data-slot=title]", root)!.textContent = strings.viewDeleteConfirm.replace("{{title}}", name);
-        $("[data-slot=description]", root)!.remove();
-        $("[data-slot=ok]", root)!.textContent = strings.delete;
-        $("[data-action=dialog-ok]", root)!.addEventListener("click", async () => {
-          closeLayer(root);
-          try {
-            await post(`/views/${view}/delete`);
-            toast(strings.viewDeleted.replace("{{title}}", name));
-            const url = new URL(location.href);
-            if (url.searchParams.get("view") !== view) return void softReload();
-            url.searchParams.delete("view");
-            go(url.href);
-          } catch (e) {
-            toastError(e);
-          }
-        });
+      confirmDelete(strings.viewDeleteConfirm.replace("{{title}}", name), "", async () => {
+        await post(`/views/${view}/delete`);
+        toast(strings.viewDeleted.replace("{{title}}", name));
+        const url = new URL(location.href);
+        if (url.searchParams.get("view") !== view) return softReload();
+        url.searchParams.delete("view");
+        go(url.href);
       });
     }),
   );

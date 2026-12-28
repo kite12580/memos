@@ -57,7 +57,9 @@ async function onAction(el: HTMLElement, e: MouseEvent) {
     case "archive":
       return (await actions()).archive(card, el.dataset.value === "1");
     case "delete":
-      return (await actions()).confirmDelete(card);
+      return (await actions()).deleteMemo(card);
+    case "select":
+      return (await import("./select")).startSelecting(card);
     case "tasks":
       return (await actions()).setAllTasks(card, el.dataset.value === "1");
     case "copy-link":
