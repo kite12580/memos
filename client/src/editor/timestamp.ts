@@ -1,12 +1,9 @@
 import { openPopup } from "../lib/popup";
+import { stamp } from "./draft-time";
 import { t } from "./strings";
 import type { Session } from "./index";
 
 const FORMAT = "YYYY-MM-DD HH:mm:ss";
-const pad = (n: number) => String(n).padStart(2, "0");
-
-const format = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
 /** Digits typed on Arabic, Persian and fullwidth keyboards, as ASCII: the low four bits are the digit's value. */
 const ascii = (value: string) => value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (digit) => String(digit.charCodeAt(0) & 0xf));
@@ -18,7 +15,7 @@ function parse(input: string): Date | undefined {
   const d = new Date(0);
   d.setFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   d.setHours(Number(m[4]), Number(m[5]), Number(m[6]), 0);
-  return format(d) === value ? d : undefined;
+  return stamp(d) === value ? d : undefined;
 }
 
 export function openTimestamp(trigger: HTMLElement, session: Session, onChange: () => void) {
@@ -26,7 +23,7 @@ export function openTimestamp(trigger: HTMLElement, session: Session, onChange: 
   popup.setAttribute("role", "dialog");
   popup.className = "mu-popover-popup mu-popup mu-popup-motion mu-base mu-s-md w-auto";
   const field = (label: string, ts: number | undefined, set: (ts: number) => void) => {
-    const initial = ts ? format(new Date(ts * 1000)) : "";
+    const initial = ts ? stamp(new Date(ts * 1000)) : "";
     const root = document.createElement("div");
     root.className = "mu-field-root";
     root.innerHTML = `<label class="mu-field-label mu-label"></label><span class="mu-input-root mu-base mu-s-md"><input type="text" class="mu-input font-mono" placeholder="${FORMAT}"></span>`;

@@ -12,11 +12,6 @@ use jiff::civil::Date;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-const MONTHS: [&str; 12] = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-    "November", "December",
-];
-
 /// memos' DAY_CELL_FILLS: an empty day, then the quarter of the busiest day a count reaches.
 const DAY_CELL_FILLS: [&str; 5] = [
     "bg-mu-surface hover:bg-mu-hover",
@@ -160,22 +155,6 @@ fn shift(d: Date, months: i64) -> Date {
     d.checked_add(jiff::Span::new().months(months)).unwrap_or(d)
 }
 
-fn level(count: usize, max: usize) -> usize {
-    if count == 0 {
-        return 0;
-    }
-    let ratio = count as f64 / max.max(1) as f64;
-    if ratio > 0.75 {
-        4
-    } else if ratio > 0.5 {
-        3
-    } else if ratio > 0.25 {
-        2
-    } else {
-        1
-    }
-}
-
 /// Each day's count, one excerpt per memo with something to read, its text or
 /// else its file's name, and up to two photos, one per memo. A blurred memo
 /// counts but shows nothing.
@@ -242,7 +221,7 @@ fn build(c: &Ctx, start: Date, memos: &[DayMemo], open: Option<&str>, qs: &str) 
                 class.push_str(" border-b-transparent");
             }
             class.push(' ');
-            class.push_str(if in_month { DAY_CELL_FILLS[level(count, max)] } else { "bg-mu-well/25 hover:bg-mu-hover" });
+            class.push_str(if in_month { DAY_CELL_FILLS[v::level(count, max)] } else { "bg-mu-well/25 hover:bg-mu-hover" });
             let today = date == today_key;
             let open = open == Some(date.as_str());
             let numeral_base = if today {
@@ -277,7 +256,7 @@ fn build(c: &Ctx, start: Date, memos: &[DayMemo], open: Option<&str>, qs: &str) 
     let cal_href = |d: Date| format!("{}/calendar/{}{qs}", c.base, month_key(d));
     Calendar {
         qs: qs.to_string(),
-        title: format!("{} {}", MONTHS[start.month() as usize - 1], start.year()),
+        title: format!("{} {}", v::MONTHS[start.month() as usize - 1], start.year()),
         prev: cal_href(shift(start, -1)),
         next: cal_href(shift(start, 1)),
         today_href: if current == key && open != Some(today_key.as_str()) {
@@ -398,12 +377,7 @@ fn in_range(terms: &[Term], tz: &jiff::tz::TimeZone, ts: &str, from: i64, to: i6
 
 /// The month's filter: the chosen view's query and the search, as on Home.
 fn filtered(views: &[crate::db::views::View], view: Option<i64>, terms: Vec<Term>) -> Vec<Term> {
-    let mut all = view
-        .and_then(|id| views.iter().find(|w| w.id == id))
-        .map(|w| crate::query::parse(&w.query))
-        .unwrap_or_default();
-    all.extend(terms);
-    all
+    super::with_view(view.and_then(|id| views.iter().find(|w| w.id == id)), terms)
 }
 
 async fn day_panel(app: &Arc<App>, c: &Ctx<'_>, day: Date, view: Option<i64>, terms: Vec<Term>, qs: &str) -> Result<DayPanel, crate::db::DbError> {
@@ -431,7 +405,7 @@ async fn day_panel(app: &Arc<App>, c: &Ctx<'_>, day: Date, view: Option<i64>, te
         label: format!(
             "{}, {} {}",
             WEEKDAYS[day.weekday().to_sunday_zero_offset() as usize],
-            MONTHS[day.month() as usize - 1],
+            v::MONTHS[day.month() as usize - 1],
             day.day()
         ),
         close_href: format!("{}/calendar/{}{qs}", c.base, month_key(day)),
@@ -501,7 +475,7 @@ fn year_month(c: &Ctx, start: Date, counts: &BTreeMap<Date, usize>, shown: &str,
     }
     let key = month_key(start);
     YearMonth {
-        name: MONTHS[start.month() as usize - 1],
+        name: v::MONTHS[start.month() as usize - 1],
         href: format!("{}/calendar/{key}{qs}", c.base),
         label: v::day_label(&c.t, total, &key, c.prefs.by_updated),
         shown: key == shown,
@@ -564,6 +538,6 @@ mod tests {
         assert_eq!(parse_month("nope"), None);
         assert_eq!(parse_day("2026-11-20"), Some(Date::constant(2026, 11, 20)));
         assert_eq!((parse_day("2026-11"), parse_day("2026-02-30")), (None, None));
-        assert_eq!((level(0, 4), level(1, 4), level(4, 4)), (0, 1, 4));
+        assert_eq!((v::level(0, 4), v::level(1, 4), v::level(4, 4)), (0, 1, 4));
     }
 }

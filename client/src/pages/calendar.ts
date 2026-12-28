@@ -5,7 +5,7 @@
 import { wireCards } from "../lib/cards";
 import { $, $$, base, fromHTML, go, request } from "../lib/dom";
 import { closeAll, enter, isOpenFor, openPopup } from "../lib/popup";
-import { formatTimes } from "../lib/time";
+import { formats, formatTimes } from "../lib/time";
 import { toastError } from "../lib/toast";
 
 const ui = () => import("../ui");
@@ -43,13 +43,17 @@ export default function init(signal: AbortSignal) {
 
   /** One line per memo; when they do not all fit, or a blurred tag hides some, the last line counts the rest. */
   function planRows(excerpts: number, hidden: number, lines: number) {
-    if (lines <= 0 || excerpts === 0) return { shown: 0, more: 0 };
+    if (lines <= 0) return { shown: 0, more: 0 };
     if (excerpts + (hidden > 0 ? 1 : 0) <= lines) return { shown: excerpts, more: hidden };
     if (lines === 1) return { shown: 1, more: 0 };
     return { shown: lines - 1, more: excerpts - (lines - 1) + hidden };
   }
 
-  const dayName = new Intl.DateTimeFormat(document.documentElement.lang || "en", { weekday: "long", month: "long", day: "numeric" });
+  for (const cell of cells.children) {
+    const date = (cell as HTMLElement).dataset.calendarDate!;
+    cell.ariaLabel = cell.ariaLabel!.replace(date, formats.day.format(new Date(`${date}T00:00:00`)));
+  }
+
   let last = "";
 
   function fit() {
@@ -61,8 +65,6 @@ export default function init(signal: AbortSignal) {
     last = key;
     cells.parentElement!.toggleAttribute("data-slim", l.slim);
     for (const cell of cells.children as HTMLCollectionOf<HTMLElement>) {
-      const date = cell.dataset.calendarDate!;
-      cell.setAttribute("aria-label", cell.getAttribute("aria-label")!.replace(date, dayName.format(new Date(`${date}T00:00:00`))));
       cell.classList.toggle("sm:px-2", l.slim);
       cell.classList.toggle("py-2", !l.mark);
       cell.classList.toggle("py-1.5", l.mark);
@@ -105,8 +107,6 @@ export default function init(signal: AbortSignal) {
   resized.observe(cells);
   signal.addEventListener("abort", () => resized.disconnect());
 
-  const monthName = new Intl.DateTimeFormat(document.documentElement.lang || "en", { month: "long", year: "numeric" });
-
   async function openPicker(trigger: HTMLElement) {
     const popup = document.createElement("div");
     popup.setAttribute("role", "dialog");
@@ -122,7 +122,7 @@ export default function init(signal: AbortSignal) {
       formatTimes(popup);
       for (const month of $$("[data-month]", popup)) {
         const key = month.dataset.month!;
-        month.setAttribute("aria-label", month.getAttribute("aria-label")!.replace(key, monthName.format(new Date(`${key}-01T00:00:00`))));
+        month.setAttribute("aria-label", month.getAttribute("aria-label")!.replace(key, formats.month.format(new Date(`${key}-01T00:00:00`))));
       }
       if (focused) $$("[data-go-year]", popup).find((b) => b.getAttribute("aria-label") === focused)?.focus();
       return true;
@@ -175,13 +175,12 @@ export default function init(signal: AbortSignal) {
   const OPEN_BADGE = "inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-mu-md px-[5px] bg-mu-text/10 text-mu-text";
   const OPEN_TODAY_HALO = "-m-[3px] inline-flex rounded-[9px] bg-mu-text/10 p-[3px]";
   const phone = matchMedia("(max-width: 47.98rem)");
-  const lang = document.documentElement.lang || "en";
 
   function select(cell: HTMLElement | null) {
-    const today = $("[data-today]", root)!;
+    const todayButton = $("[data-today]", root)!;
     const pressed = cell?.dataset.calendarDate === root.dataset.today;
-    today.setAttribute("aria-pressed", String(pressed));
-    today.toggleAttribute("data-pressed", pressed);
+    todayButton.setAttribute("aria-pressed", String(pressed));
+    todayButton.toggleAttribute("data-pressed", pressed);
     for (const day of cells.children as HTMLCollectionOf<HTMLElement>) {
       const open = day === cell;
       const numeral = $("[data-numeral]", day)!;
@@ -209,7 +208,7 @@ export default function init(signal: AbortSignal) {
     if (date === shown) return;
     shown = date;
     select(cell);
-    const label = new Date(`${date}T00:00:00`).toLocaleDateString(lang, { weekday: "long", month: "long", day: "numeric" });
+    const label = formats.day.format(new Date(`${date}T00:00:00`));
     let section = $<HTMLElement>("[data-day-memos]", root);
     if (!section) {
       section = document.createElement("section");

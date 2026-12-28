@@ -1,8 +1,8 @@
 // The attachment library: more of a section as it scrolls into view, and
 // deleting every unused upload.
 
+import { confirmDelete } from "../lib/confirm";
 import { $, $$, type HttpError, fromHTML, post, reload } from "../lib/dom";
-import { closeLayer, openDialog } from "../lib/popup";
 import { formatTimes } from "../lib/time";
 import { toast, toastError } from "../lib/toast";
 
@@ -64,23 +64,14 @@ export default function init(signal: AbortSignal) {
   }
 
   function confirmDeleteUnused(button: HTMLElement) {
-    openDialog("tpl-confirm", (dialog) => {
-      $("[data-slot=title]", dialog)!.textContent = button.dataset.title!;
-      $("[data-slot=description]", dialog)!.textContent = button.dataset.description!;
-      $("[data-action=dialog-ok]", dialog)!.addEventListener("click", async () => {
-        closeLayer(dialog);
-        try {
-          for (const row of $$("[data-unused]", root)) {
-            await post(`/attachments/${row.dataset.unused}/delete`).catch((e) => {
-              if ((e as HttpError).status !== 404) throw e;
-            });
-          }
-          toast(button.dataset.done!);
-          reload();
-        } catch (e) {
-          toastError(e);
-        }
-      });
+    confirmDelete(button.dataset.title!, button.dataset.description!, async () => {
+      for (const row of $$("[data-unused]", root)) {
+        await post(`/attachments/${row.dataset.unused}/delete`).catch((e) => {
+          if ((e as HttpError).status !== 404) throw e;
+        });
+      }
+      toast(button.dataset.done!);
+      reload();
     });
   }
 

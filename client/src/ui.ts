@@ -260,7 +260,8 @@ export function playAudio(button: HTMLElement) {
     audio.hidden = true;
     row.append(audio);
     const player = audio;
-    const { play = button.ariaLabel!, pause = "" } = button.dataset;
+    const play = button.ariaLabel!;
+    const pause = button.dataset.pause!;
     const show = () => {
       button.querySelector("use")?.setAttribute("href", `${document.body.dataset.sprite}#i-${player.paused ? "play" : "pause"}`);
       button.ariaLabel = player.paused ? play : pause;

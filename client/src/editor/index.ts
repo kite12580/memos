@@ -6,7 +6,7 @@ import { emoji } from "@usememos/editor/emoji";
 import { $, $$, adoptStyles, fromHTML, post, pref, reload, request } from "../lib/dom";
 import { icon } from "../lib/icon";
 import { closeAll, closeLayer, openDialog, openPopup } from "../lib/popup";
-import { formatTimes } from "../lib/time";
+import { formats, formatTimes } from "../lib/time";
 import { toast, toastError } from "../lib/toast";
 import { articleOf, fresh, wireCards, markFresh, replaceCard } from "../lib/cards";
 import { refreshChrome } from "../lib/actions";
@@ -19,7 +19,7 @@ import { ready, t } from "./strings";
 import { type LivePart, type Uploaded, pairLivePhotos, uploadFile } from "./upload";
 import { wireExtras } from "./extras";
 import { insertLocalImages, splitInline } from "./inline";
-import { draftTimeLabel, openDraftTime } from "./draft-time";
+import { draftTimeLabel, openDraftTime, stamp } from "./draft-time";
 
 declare const RENDER_VERSION: string;
 declare const EDITOR_CSS: string;
@@ -166,20 +166,21 @@ export class Session {
   }
 
   changed() {
+    const markdown = this.editor.getMarkdown();
+    const empty = !this.attachments.length && isBlank(markdown);
     const save = $<HTMLButtonElement>("[data-action=save]", this.el);
     if (save) {
-      const blocked = this.empty || this.saving || this.uploads.size > 0;
+      const blocked = empty || this.saving || this.uploads.size > 0;
       save.toggleAttribute("data-disabled", blocked);
       save.setAttribute("aria-disabled", String(blocked));
       const reason = save.nextElementSibling;
       const required = reason?.classList.contains("mu-visually-hidden") ? reason : null;
-      required?.toggleAttribute("hidden", !this.empty);
+      required?.toggleAttribute("hidden", !empty);
       if (this.saving) delete save.dataset.tip;
-      else save.dataset.tip = (this.empty && required?.textContent) || save.textContent || "";
-      if (this.empty) delete save.dataset.tipShortcut;
+      else save.dataset.tip = (empty && required?.textContent) || save.textContent || "";
+      if (empty) delete save.dataset.tipShortcut;
       else save.dataset.tipShortcut = `${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} Enter`;
     }
-    const markdown = this.editor.getMarkdown();
     const inline = [...extractManagedAttachmentUIDs(markdown)].join(",");
     if (inline !== this.inline) {
       this.inline = inline;
@@ -370,11 +371,11 @@ export class Session {
     }
     // Phone keyboards shrink the visual viewport without changing dvh.
     const viewport = window.visualViewport;
-    const resize = () => {
-      el.style.setProperty("--memo-viewport", `${viewport!.height}px`);
-      el.style.setProperty("--memo-offset", `${viewport!.offsetTop}px`);
-    };
     if (!viewport) return;
+    const resize = () => {
+      el.style.setProperty("--memo-viewport", `${viewport.height}px`);
+      el.style.setProperty("--memo-offset", `${viewport.offsetTop}px`);
+    };
     resize();
     viewport.addEventListener("resize", resize, { signal });
     viewport.addEventListener("scroll", resize, { signal });
@@ -458,7 +459,7 @@ async function start(composer: HTMLElement, focus: boolean) {
     if (composer.dataset.composer === "comment") showCommentComposer(false);
     session.hosted?.();
     if (moved === undefined) return void refreshChrome();
-    toast(`${t("editor.saved")} · ${new Date(moved * 1000).toLocaleString(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "short" })}`);
+    toast(`${t("editor.saved")} · ${formats.datetime.format(new Date(moved * 1000))}`);
     void reload();
   });
   session.hosted = hosts.get(composer);
@@ -564,14 +565,10 @@ export async function editCard(card: HTMLElement) {
     if (content.trimEnd() === src.content.trimEnd()) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify({ rev: session.rev, content }));
   };
-  const stamp = $<HTMLButtonElement>("[data-timestamp]", composer)!;
-  const showStamp = () => {
-    const d = new Date((session.createdTs ?? 0) * 1000);
-    const p = (n: number) => String(n).padStart(2, "0");
-    stamp.textContent = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-  };
+  const button = $<HTMLButtonElement>("[data-timestamp]", composer)!;
+  const showStamp = () => (button.textContent = stamp(new Date((session.createdTs ?? 0) * 1000)));
   showStamp();
-  stamp.addEventListener("click", () => import("./timestamp").then((m) => m.openTimestamp(stamp, session, showStamp)));
+  button.addEventListener("click", () => import("./timestamp").then((m) => m.openTimestamp(button, session, showStamp)));
   composer.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
     if (target.closest("[data-cancel]")) restore();

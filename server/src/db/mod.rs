@@ -30,6 +30,11 @@ impl From<tokio::task::JoinError> for DbError {
     }
 }
 
+/// The tags in a `group_concat(tag, char(10))` column.
+fn tag_list(r: &rusqlite::Row, at: usize) -> rusqlite::Result<Vec<String>> {
+    Ok(r.get::<_, Option<String>>(at)?.iter().flat_map(|t| t.lines()).map(str::to_string).collect())
+}
+
 /// One connection behind a mutex: the app has a single writer and reads are
 /// a few milliseconds, so a pool would only add memory.
 #[derive(Clone)]

@@ -90,7 +90,8 @@ export function animate(canvas: HTMLCanvasElement) {
   const { signal } = stop;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const opaque = window.matchMedia("(forced-colors: active), (prefers-reduced-transparency: reduce)");
-  const initial = canvas.getBoundingClientRect();
+  // Measuring the canvas itself would lay out cards that `content-visibility` skips.
+  const initial = (canvas.closest("[data-card]") ?? canvas).getBoundingClientRect();
   let visible = initial.top < window.innerHeight && initial.bottom > 0;
   let frame = 0;
 

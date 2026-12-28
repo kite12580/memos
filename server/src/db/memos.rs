@@ -368,7 +368,7 @@ fn link_from(r: &rusqlite::Row, at: usize) -> rusqlite::Result<MemoLink> {
         uid: r.get(at)?,
         snippet: r.get(at + 1)?,
         created_ts: r.get(at + 2)?,
-        tags: r.get::<_, Option<String>>(at + 3)?.iter().flat_map(|t| t.lines()).map(str::to_string).collect(),
+        tags: super::tag_list(r, at + 3)?,
     })
 }
 
@@ -534,7 +534,8 @@ pub fn search_links(c: &Connection, text: &str, exclude: Option<i64>, limit: usi
         conds.push(format!("m.id != {id}"));
     }
     let sql = format!(
-        "SELECT {LINK_COLUMNS} FROM memo m WHERE {} ORDER BY m.created_ts DESC LIMIT {limit}",
+        "SELECT {LINK_COLUMNS} FROM memo m WHERE m.id IN (SELECT m.id FROM memo m WHERE {} ORDER BY m.created_ts DESC LIMIT {limit})
+         ORDER BY m.created_ts DESC",
         conds.join(" AND ")
     );
     Ok(c.prepare(&sql)?

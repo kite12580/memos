@@ -427,11 +427,7 @@ pub async fn home(app: &Arc<App>, req: &Request, scope: Scope) -> Response {
             let views = crate::db::views::list(conn)?;
             let view = view_id.and_then(|id| views.iter().find(|w| w.id == id).cloned());
             let mut lq = lq;
-            if let Some(w) = &view {
-                let mut all = query::parse(&w.query);
-                all.extend(lq.terms);
-                lq.terms = all;
-            }
+            lq.terms = with_view(view.as_ref(), lq.terms);
             let (ms, next) = memos::list(conn, &lq)?;
             let extras = Extras::load(conn, &ms, true)?;
             Ok(Collection {
@@ -484,6 +480,13 @@ pub async fn home(app: &Arc<App>, req: &Request, scope: Scope) -> Response {
     page(&etag, &p)
 }
 
+/// The filter of a view, if one is open, narrowed by the search.
+fn with_view(view: Option<&crate::db::views::View>, terms: Vec<query::Term>) -> Vec<query::Term> {
+    let mut all = view.map(|w| query::parse(&w.query)).unwrap_or_default();
+    all.extend(terms);
+    all
+}
+
 pub async fn list_fragment(app: &Arc<App>, req: &Request) -> Response {
     let c = app.ctx(req);
     let scope = if req.query("scope").as_deref() == Some("archived") { Scope::Archived } else { Scope::Home };
@@ -494,11 +497,8 @@ pub async fn list_fragment(app: &Arc<App>, req: &Request) -> Response {
         .db
         .with(move |conn| {
             let mut lq = lq;
-            if let Some(w) = view_id.map(|id| crate::db::views::get(conn, id)).transpose()?.flatten() {
-                let mut all = query::parse(&w.query);
-                all.extend(lq.terms);
-                lq.terms = all;
-            }
+            let view = view_id.map(|id| crate::db::views::get(conn, id)).transpose()?.flatten();
+            lq.terms = with_view(view.as_ref(), lq.terms);
             let (ms, next) = memos::list(conn, &lq)?;
             let extras = Extras::load(conn, &ms, true)?;
             Ok((ms, next, extras))

@@ -1,6 +1,6 @@
 // memos' MemoSelection: picking several memos of the list to archive, restore or delete at once.
 
-import { $, $$, adoptStyles, base, fromHTML, post, reload, strings } from "./lib/dom";
+import { $, $$, adoptStyles, fromHTML, post, reload, strings } from "./lib/dom";
 import { icon } from "./lib/icon";
 import { articleOf } from "./lib/cards";
 import { closeAll, openPopup } from "./lib/popup";
@@ -29,7 +29,7 @@ export async function startSelecting(card: HTMLElement) {
   running = true;
   const list = card.closest<HTMLElement>("#memo-list")!;
   await ready;
-  const archived = location.pathname === `${base}/archived`;
+  const archived = articleOf(card).hasAttribute("data-archived");
   const picked = new Set([card.dataset.card!]);
   const stop = new AbortController();
   const { signal } = stop;

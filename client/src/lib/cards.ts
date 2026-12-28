@@ -55,7 +55,6 @@ const clampObserver = new IntersectionObserver((entries) => {
   }
 });
 
-/** Starts what a card needs once it is on the page. */
 export function wireCards(root: ParentNode = document) {
   for (const section of $$("[data-clamp]", root)) clampObserver.observe(section);
   const spoilers = $$<HTMLCanvasElement>("canvas[data-slot=spoiler]", root);

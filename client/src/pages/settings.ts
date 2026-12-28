@@ -9,14 +9,7 @@ import { toastError } from "../lib/toast";
 export default function init(_signal: AbortSignal) {
   const root = $("[data-page=settings]")!;
 
-  async function setPref(key: string, value: string) {
-    try {
-      await post("/prefs", { key, value });
-      location.reload();
-    } catch (e) {
-      toastError(e);
-    }
-  }
+  const setLang = (option: HTMLElement) => void import("../ui").then((ui) => ui.setPref("lang", option.dataset.lang!));
 
   function initLanguage() {
     const group = $("[data-language]", root)!;
@@ -64,10 +57,10 @@ export default function init(_signal: AbortSignal) {
       popup.addEventListener("pointerdown", (e) => e.preventDefault());
       popup.addEventListener("click", (e) => {
         const option = (e.target as HTMLElement).closest<HTMLElement>("[data-lang]");
-        if (option) void setPref("lang", option.dataset.lang!);
+        if (option) setLang(option);
       });
       const closed = new AbortController();
-      nav = listNav(popup.lastElementChild as HTMLElement, input, options, (o) => o && void setPref("lang", o.dataset.lang!), { signal: closed.signal });
+      nav = listNav(popup.lastElementChild as HTMLElement, input, options, (o) => o && setLang(o), { signal: closed.signal });
       const positioner = openPopup(group, popup, "bottom", "start", () => {
         closed.abort();
         popup = null;
@@ -150,13 +143,11 @@ export default function init(_signal: AbortSignal) {
         preview.hidden = !label;
         preview.title = label;
         preview.style.setProperty("--mu-badge-color", color);
-        if (!color) preview.style.removeProperty("--mu-badge-color");
         $("span span", preview)!.textContent = label;
         for (const button of $$("[data-color]", dialog)) {
           const on = button.dataset.color === color;
           button.setAttribute("aria-pressed", String(on));
-          const check = color ? $(".text-white", button) : null;
-          if (check || button.dataset.color) $("svg", button)!.toggleAttribute("hidden", !on);
+          if (button.dataset.color) $("svg", button)!.toggleAttribute("hidden", !on);
         }
         if (color) custom.value = color;
       };

@@ -308,15 +308,17 @@ pub struct Source {
 /// Library attachments, newest first, with their memo.
 pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usize) -> DbResult<Vec<(Attachment, Option<Source>)>> {
     let sql = format!(
-        "SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.has_thumb, a.created_ts, a.media, a.motion, m.uid,
-           (SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (m.id, m.parent_id))
-         FROM attachment a LEFT JOIN memo m ON m.id = a.memo_id
-         WHERE {} AND a.id < ? ORDER BY a.id DESC LIMIT ?",
+        "SELECT p.*, (SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (p.memo_id, p.parent_id)) FROM (
+           SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.has_thumb, a.created_ts, a.media, a.motion,
+             m.uid AS memo_uid, m.parent_id
+           FROM attachment a LEFT JOIN memo m ON m.id = a.memo_id
+           WHERE {} AND a.id < ? ORDER BY a.id DESC LIMIT ?
+         ) p ORDER BY p.id DESC",
         section.condition()
     );
     Ok(c.prepare_cached(&sql)?
         .query_map(params![before.unwrap_or(i64::MAX), limit as i64], |r| {
-            let tags = r.get::<_, Option<String>>(14)?.map_or_else(Vec::new, |t| t.lines().map(str::to_string).collect());
+            let tags = super::tag_list(r, 15)?;
             Ok((attachment(r)?, r.get::<_, Option<String>>(13)?.map(|uid| Source { uid, tags })))
         })?
         .collect::<rusqlite::Result<_>>()?)

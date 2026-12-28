@@ -17,32 +17,30 @@ mkdirSync(assets, { recursive: true });
 const pkg = (name) => JSON.parse(readFileSync(join(root, "node_modules", name, "package.json"), "utf8"));
 const hash = (data) => createHash("sha256").update(data).digest("base64url").slice(0, 10);
 
-// The HTML a browser renders for a memo depends on the editor and on render.ts;
-// a change to either makes stored HTML stale, and browsers render it again.
+const sourceFiles = (dir, exts) =>
+  readdirSync(join(root, dir), { recursive: true })
+    .filter((f) => exts.some((e) => f.endsWith(e)))
+    .map((f) => join(root, dir, f));
+const read = (f) => readFileSync(f, "utf8");
+const sources = [...sourceFiles("../server/templates", [".html"]), ...sourceFiles("../server/src", [".rs"]), ...sourceFiles("src", [".ts", ".css"])];
+
+// The HTML a browser renders for a memo depends on these packages and files; a change to any makes
+// stored HTML stale, and browsers render it again.
 const renderVersion = hash(
-  pkg("@usememos/editor").version +
-    pkg("@pierre/highlights").version +
-    ["src/editor/render.ts", "src/memos/memo-markdown.ts", "src/memos/markdownStyles.ts", "src/memos/code-highlight.ts", "src/memos/sanitized-html.ts", "src/memos/html-sanitize-schema.ts"]
-      .map((f) => readFileSync(join(root, f), "utf8"))
-      .join(""),
+  ["@usememos/editor", "@pierre/highlights", "dompurify"].map((name) => pkg(name).version).join() +
+    [...["render.ts", "headings.ts"].map((f) => join(root, "src/editor", f)), ...sourceFiles("src/memos", [".ts"]).sort()].map(read).join(""),
 );
 
 // The attachment preview and the memo selection carry the utilities only they use (app.css skips
 // their sources), so they cost the first page nothing. A word another source also has stays in
 // app.css, which keeps the sheets from overriding each other's rules.
-const sourceFiles = (dir, exts) =>
-  readdirSync(join(root, dir), { recursive: true })
-    .filter((f) => exts.some((e) => f.endsWith(e)))
-    .map((f) => join(root, dir, f));
 const lazySources = {
   preview: ["src/preview.ts", "../server/templates/partials/attachment_details.html"].map((f) => join(root, f)),
   select: [join(root, "src/select.ts")],
 };
-const words = (files) => new Set(files.flatMap((f) => readFileSync(f, "utf8").split(/[\s"'`<>={}]+/)));
+const words = (files) => new Set(files.flatMap((f) => read(f).split(/[\s"'`<>={}]+/)));
 mkdirSync(join(root, ".build"), { recursive: true });
-const shared = words(
-  [...sourceFiles("../server/templates", [".html"]), ...sourceFiles("../server/src", [".rs"]), ...sourceFiles("src", [".ts", ".css"])].filter((f) => !Object.values(lazySources).flat().includes(f)),
-);
+const shared = words(sources.filter((f) => !Object.values(lazySources).flat().includes(f)));
 function lazyUtilities(name) {
   const only = [...words(lazySources[name])].filter((w) => !shared.has(w) && /^!?-?[a-z][a-z0-9:./%-]*$/.test(w.replace(/\[[^\]]*\]|-\([^)]*\)/g, "x")));
   writeFileSync(
@@ -55,8 +53,6 @@ function lazyUtilities(name) {
   });
   return readFileSync(join(root, `.build/${name}.out.css`), "utf8");
 }
-const previewCss = lazyUtilities("preview");
-const selectCss = lazyUtilities("select");
 
 // The editor package's rules for its own UI (menus, toolbars, handles) and src/styles/editor.css
 // load with the editor; those for a memo's text stay in app.css.
@@ -73,15 +69,13 @@ for (let i = 0; i < editorStyles.length; ) {
 }
 const isText = (rule) => /\.mbe-(root|icon)\b/.test(rule) || !/\.mbe-/.test(rule);
 writeFileSync(join(root, ".build/editor-text.css"), editorRules.filter(isText).join("\n"));
-const editorCss = (
-  await esbuild.transform([...editorRules.filter((r) => !isText(r)), readFileSync(join(root, "src/styles/editor.css"), "utf8")].join("\n"), { loader: "css", minify: true })
-).code;
 
 const minified = async (text) => (await esbuild.transform(text, { loader: "css", minify: true })).code;
 const { toast, drawer } = pruneUiStyles();
 const lazyCss = {
-  PREVIEW_CSS: JSON.stringify(previewCss),
-  SELECT_CSS: JSON.stringify(selectCss),
+  EDITOR_CSS: JSON.stringify(await minified([...editorRules.filter((r) => !isText(r)), read(join(root, "src/styles/editor.css"))].join("\n"))),
+  PREVIEW_CSS: JSON.stringify(lazyUtilities("preview")),
+  SELECT_CSS: JSON.stringify(lazyUtilities("select")),
   TOAST_CSS: JSON.stringify(await minified(toast)),
   DRAWER_CSS: JSON.stringify(await minified(drawer)),
   REACTION_CSS: JSON.stringify(await minified(readFileSync(join(root, "src/styles/reaction-pop.css"), "utf8"))),
@@ -101,7 +95,7 @@ const result = await esbuild.build({
   chunkNames: "c-[hash]",
   assetNames: "a-[hash]",
   loader: { ".css": "empty", ".wasm": "file" },
-  define: { RENDER_VERSION: JSON.stringify(renderVersion), EDITOR_CSS: JSON.stringify(editorCss), ...lazyCss },
+  define: { RENDER_VERSION: JSON.stringify(renderVersion), ...lazyCss },
   metafile: true,
   logLevel: "warning",
 });
@@ -116,13 +110,9 @@ const preload = bootOutput.imports.filter((i) => i.kind === "import-statement").
 // Returns the rules for toasts and the drawer apart: they load with the scripts that show them.
 function pruneUiStyles() {
   const css = readFileSync(join(root, "node_modules/@usememos/ui/dist/styles.css"), "utf8");
-  const sources = [
-    ...readdirSync(join(root, "../server/templates"), { recursive: true }).filter((f) => f.endsWith(".html")).map((f) => join(root, "../server/templates", f)),
-    ...readdirSync(join(root, "../server/src"), { recursive: true }).filter((f) => f.endsWith(".rs")).map((f) => join(root, "../server/src", f)),
-    ...readdirSync(join(root, "src"), { recursive: true }).filter((f) => f.endsWith(".ts") || f.endsWith(".css")).map((f) => join(root, "src", f)),
-  ].map((f) => readFileSync(f, "utf8")).join("\n");
-  const used = new Set(sources.match(/mu-[a-z0-9-]+/g));
-  const prefixes = [...sources.matchAll(/(mu-[a-z0-9-]*-)\$\{/g)].map((m) => m[1]);
+  const text = sources.map(read).join("\n");
+  const used = new Set(text.match(/mu-[a-z0-9-]+/g));
+  const prefixes = [...text.matchAll(/(mu-[a-z0-9-]*-)\$\{/g)].map((m) => m[1]);
   const known = (cls) => used.has(cls) || prefixes.some((p) => cls.startsWith(p));
   const topLevel = (sel) => {
     const parts = [];
@@ -215,14 +205,10 @@ rmSync(join(dist, "app.css"));
 // Every string literal in a template, the server or a script that names a Lucide icon, plus the ones
 // icons.txt lists for names built at runtime. A literal that only looks like an icon name costs a symbol.
 const iconDir = join(root, "node_modules/lucide-static/icons");
-const sources = (dir, exts) =>
-  readdirSync(dir, { recursive: true })
-    .filter((f) => exts.some((e) => f.endsWith(e)))
-    .map((f) => readFileSync(join(dir, f), "utf8"));
 const lucide = new Set(readdirSync(iconDir).map((f) => f.replace(/\.svg$/, "")));
 const names = new Set(readFileSync(join(root, "icons.txt"), "utf8").split(/\s+/).filter(Boolean));
-for (const src of [...sources(join(root, "../server/templates"), [".html"]), ...sources(join(root, "../server/src"), [".rs"]), ...sources(join(root, "src"), [".ts"])]) {
-  for (const m of src.matchAll(/"([a-z][a-z0-9-]*)"/g)) if (lucide.has(m[1])) names.add(m[1]);
+for (const f of sources.filter((f) => !f.endsWith(".css"))) {
+  for (const m of read(f).matchAll(/"([a-z][a-z0-9-]*)"/g)) if (lucide.has(m[1])) names.add(m[1]);
 }
 const iconNames = [...names].sort();
 for (const name of iconNames) {

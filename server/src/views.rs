@@ -128,7 +128,7 @@ impl Prefs {
 pub struct TagStyles {
     pub meta: Vec<TagMeta>,
     patterns: Vec<Option<regex_lite::Regex>>,
-    /// The data version `css` was built against, when a pattern needs the known tags.
+    /// The data version `css` was built against, when a color pattern needs the known tags.
     pub version: Option<u64>,
     pub css: String,
 }
@@ -190,7 +190,7 @@ impl TagStyles {
             css: String::new(),
         };
         let mut tags: Vec<&str> = styles.meta.iter().filter(|m| !is_pattern(&m.tag)).map(|m| m.tag.as_str()).collect();
-        if styles.patterns.iter().any(Option::is_some) {
+        if styles.meta.iter().zip(&styles.patterns).any(|(m, re)| re.is_some() && !m.color.is_empty()) {
             styles.version = Some(version);
             tags.extend(known.iter().map(String::as_str));
             tags.sort_unstable();
@@ -584,13 +584,13 @@ pub struct DayCell {
     pub fill: &'static str,
 }
 
-const MONTHS: [&str; 12] = [
+pub const MONTHS: [&str; 12] = [
     "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
     "November", "December",
 ];
 
 /// The quarter of the month's busiest day a count falls in, GitHub style.
-fn level(count: usize, max: usize) -> u8 {
+pub fn level(count: usize, max: usize) -> usize {
     if count == 0 {
         return 0;
     }
@@ -770,7 +770,7 @@ pub struct Gallery {
 pub struct FileRow {
     pub href: String,
     pub name: String,
-    pub ext: String,
+    pub type_label: String,
     pub size: String,
     /// Whether a browser shows the file rather than downloading it.
     pub inline: bool,
@@ -824,7 +824,6 @@ pub struct Card {
 }
 
 impl Card {
-    /// Whether the body starts covered.
     pub fn hidden(&self) -> bool {
         self.blurred || self.thread_blur
     }
@@ -835,7 +834,7 @@ impl Card {
 }
 
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+pub const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /// The English text the browser's formatter replaces: "5 minutes ago"
 /// within a day, else "Tue, Nov 17".
@@ -906,7 +905,7 @@ pub fn file_row(base: &str, a: &Attachment) -> FileRow {
     FileRow {
         href: file_url(base, a),
         name: a.filename.clone(),
-        ext: h::type_label(&a.mime),
+        type_label: h::type_label(&a.mime),
         size: h::file_size(a.size),
         inline: crate::files::inline(&a.mime),
     }
@@ -1116,7 +1115,6 @@ pub struct ListView {
 pub struct FilterChip {
     pub icon: &'static str,
     pub label: String,
-    /// The day its label names, shown in the reader's language.
     pub day: Option<String>,
     pub remove_href: String,
 }

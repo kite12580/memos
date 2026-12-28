@@ -10,8 +10,6 @@ use std::sync::Arc;
 
 const PAGE_SIZE: usize = 50;
 const UNUSED_LIMIT: usize = 1000;
-const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 pub struct Item {
     pub uid: String,
     pub name: String,
@@ -235,7 +233,7 @@ fn item(c: &Ctx, a: &Attachment, memo: Option<atts::Source>, live: Option<v::Liv
     let (date, date_iso) = Timestamp::from_second(a.created_ts)
         .map(|t| {
             let d = t.to_zoned_datetime(c.prefs.tz.clone()).date();
-            (format!("{} {}, {}", MONTHS_SHORT[d.month() as usize - 1], d.day(), d.year()), h::iso(a.created_ts))
+            (format!("{} {}, {}", v::MONTHS_SHORT[d.month() as usize - 1], d.day(), d.year()), h::iso(a.created_ts))
         })
         .unwrap_or_default();
     Item {
@@ -292,7 +290,7 @@ fn library(c: &Ctx, tab: Section, rows: Vec<Row>, limit: usize) -> Library {
         match a.kind {
             Kind::Image | Kind::Video => {
                 let (k, label) = key.map_or((String::new(), String::new()), |d| {
-                    (d.strftime("%Y-%m").to_string(), format!("{} {}", MONTHS_SHORT[d.month() as usize - 1], d.year()))
+                    (d.strftime("%Y-%m").to_string(), format!("{} {}", v::MONTHS_SHORT[d.month() as usize - 1], d.year()))
                 });
                 match lib.media.last_mut() {
                     Some(g) if g.key == k => g.items.push(it),

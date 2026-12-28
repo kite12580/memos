@@ -1,5 +1,5 @@
-import { base } from "../lib/dom";
-import { makeThumb, needsThumb, type Thumb, uploadThumb } from "../lib/thumbs";
+import { base, pref } from "../lib/dom";
+import { drawThumb, makeThumb, type Thumb, uploadThumb } from "../lib/thumbs";
 
 export interface Uploaded {
   uid: string;
@@ -8,7 +8,6 @@ export interface Uploaded {
   kind: "image" | "video" | "audio" | "file";
   size: number;
   url: string;
-  thumb: string;
   motionGroup: string | null;
 }
 
@@ -60,14 +59,7 @@ function videoThumb(file: Blob): Promise<VideoInfo> {
     video.addEventListener("loadeddata", () => (video.currentTime = Math.min(1, video.duration / 2 || 0)));
     video.addEventListener("seeked", async () => {
       try {
-        const frame = await makeThumb(await new Promise<Blob>((r, j) => {
-          const c = document.createElement("canvas");
-          c.width = video.videoWidth;
-          c.height = video.videoHeight;
-          c.getContext("2d")!.drawImage(video, 0, 0);
-          c.toBlob((b) => (b ? r(b) : j()), "image/png");
-        }));
-        done(frame);
+        done(await drawThumb(video, video.videoWidth, video.videoHeight));
       } catch {
         done();
       }
@@ -85,16 +77,14 @@ export async function uploadFile(file: File | Blob, name = (file as File).name |
     params.set("motion", live.role);
     params.set("group", live.group);
   }
-  const saveMedia = document.cookie.split("; ").includes("media=1");
+  const saveMedia = pref("media");
   let media: object | undefined;
   if (type.startsWith("image/") && type !== "image/svg+xml") {
     try {
       thumb = await makeThumb(file);
       params.set("w", String(thumb.width));
       params.set("h", String(thumb.height));
-    } catch {
-      thumb = undefined;
-    }
+    } catch {}
     if (saveMedia) {
       const photo = await (await import("./media")).photoMetadata(file);
       media = photo ? { photo } : {};
@@ -112,6 +102,6 @@ export async function uploadFile(file: File | Blob, name = (file as File).name |
   const res = await fetch(`${base}/attachments?${params}`, { method: "POST", body: file });
   if (!res.ok) throw new Error((await res.text()) || res.statusText);
   const a: Uploaded = await res.json();
-  if (thumb?.blob && needsThumb(file)) a.thumb = (await uploadThumb(a.uid, thumb)) ?? a.thumb;
+  if (thumb?.blob) await uploadThumb(a.uid, thumb);
   return a;
 }

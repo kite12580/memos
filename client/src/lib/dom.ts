@@ -13,7 +13,6 @@ export const go = (url: string) => (window.__navigate ? void window.__navigate(u
 /** Shows the page again as the server has it now, in place and at the same scroll position when it can. */
 export const reload = (): Promise<void> => (window.__navigate ? window.__navigate(location.href, true) : Promise.resolve(location.reload()));
 
-/** Whether a yes-or-no display preference is on in this browser. */
 export const pref = (key: string) => document.cookie.split("; ").includes(`${key}=1`);
 
 /** The app's path prefix, `""` or `/memos`. */
@@ -64,7 +63,6 @@ export const post = (path: string, json: unknown = {}) => request(path, { json }
 export const idle = (fn: () => void) =>
   "requestIdleCallback" in window ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 200);
 
-/** Styles that load with the script that needs them. */
 export function adoptStyles(css: string) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);

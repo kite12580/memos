@@ -19,7 +19,7 @@ export function relative(date: Date, now = Date.now()): string {
   return dateFormat(date.getFullYear() === new Date(now).getFullYear()).format(date);
 }
 
-const formats: Record<string, Intl.DateTimeFormat> = {
+export const formats: Record<string, Intl.DateTimeFormat> = {
   month: new Intl.DateTimeFormat(lang, { month: "long", year: "numeric" }),
   "month-name": new Intl.DateTimeFormat(lang, { month: "long" }),
   short: new Intl.DateTimeFormat(lang, { month: "short", day: "numeric" }),

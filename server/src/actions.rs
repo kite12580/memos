@@ -217,7 +217,7 @@ pub async fn batch(app: &Arc<App>, req: &Request) -> Response {
         Some("delete") => None,
         _ => return Response::error(400, "unknown action"),
     };
-    let uids: Vec<String> = b["uids"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).map(str::to_string).collect();
+    let uids = strings(&b["uids"]);
     let now = (app.now)();
     let res = app
         .db
@@ -236,9 +236,8 @@ pub async fn batch(app: &Arc<App>, req: &Request) -> Response {
         .await;
     match res {
         Ok(files) => {
-            for f in files {
-                crate::files::remove_files(app, &f);
-            }
+            let app2 = app.clone();
+            let _ = tokio::task::spawn_blocking(move || files.iter().for_each(|f| crate::files::remove_files(&app2, f))).await;
             app.changed();
             Response::new(204)
         }

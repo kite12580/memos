@@ -24,17 +24,23 @@ async function isAnimated(file: Blob): Promise<boolean> {
 
 const encode = (canvas: HTMLCanvasElement, type: string) => new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.8));
 
+/** An image's size, with its thumbnail unless the image is small enough to show as it is. */
 export async function makeThumb(file: Blob): Promise<Thumb> {
   const still = await isAnimated(file);
   const bitmap = await createImageBitmap(file);
   const { width, height } = bitmap;
+  const thumb = file.size > SMALL ? drawThumb(bitmap, width, height, still) : { blob: null, still, width, height };
+  bitmap.close();
+  return thumb;
+}
+
+export async function drawThumb(source: CanvasImageSource, width: number, height: number, still = false): Promise<Thumb> {
   const scale = Math.min(1, (still ? STILL_SIDE : THUMB_SIDE) / Math.max(width, height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const context = canvas.getContext("2d")!;
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
   let blob = await encode(canvas, "image/webp");
   if (blob?.type !== "image/webp") {
     context.globalCompositeOperation = "destination-over";
@@ -45,12 +51,8 @@ export async function makeThumb(file: Blob): Promise<Thumb> {
   return { blob, still, width, height };
 }
 
-export const needsThumb = (file: Blob) => file.size > SMALL || file.type.startsWith("video/");
-
-export async function uploadThumb(uid: string, { blob, still }: Thumb): Promise<string | undefined> {
-  const query = still ? "?still=1" : "";
-  const res = await fetch(`${base}/attachments/${uid}/thumb${query}`, { method: "POST", body: blob });
-  return res.ok ? `${base}/thumb/${uid}${query}` : undefined;
+export async function uploadThumb(uid: string, { blob, still }: Thumb): Promise<void> {
+  await fetch(`${base}/attachments/${uid}/thumb${still ? "?still=1" : ""}`, { method: "POST", body: blob });
 }
 
 const tried = new Set<string>();

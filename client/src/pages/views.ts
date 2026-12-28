@@ -1,9 +1,10 @@
 // The views page: the create and edit form, the row menu, and the icon picker.
 
+import { confirmDelete } from "../lib/confirm";
 import { $, $$, post, reload } from "../lib/dom";
 import { icon } from "../lib/icon";
 import { listNav } from "../lib/list-nav";
-import { closeAll, closeLayer, isOpenFor, openDialog, openTemplate } from "../lib/popup";
+import { closeAll, isOpenFor, openTemplate } from "../lib/popup";
 import { toast, toastError } from "../lib/toast";
 
 export default function init(signal: AbortSignal) {
@@ -83,21 +84,12 @@ export default function init(signal: AbortSignal) {
     }
   }
 
-  function confirmDelete(row: HTMLElement) {
+  function deleteView(row: HTMLElement) {
     const name = row.dataset.name!;
-    openDialog("tpl-confirm", (dialog) => {
-      $("[data-slot=title]", dialog)!.textContent = s.deleteConfirm.replace("{{title}}", name);
-      $("[data-slot=description]", dialog)!.remove();
-      $("[data-action=dialog-ok]", dialog)!.addEventListener("click", async () => {
-        closeLayer(dialog);
-        try {
-          await post(`/views/${row.dataset.view}/delete`);
-          sessionStorage.setItem("toast", s.deleted.replace("{{title}}", name));
-          reload();
-        } catch (e) {
-          toastError(e);
-        }
-      });
+    confirmDelete(s.deleteConfirm.replace("{{title}}", name), "", async () => {
+      await post(`/views/${row.dataset.view}/delete`);
+      sessionStorage.setItem("toast", s.deleted.replace("{{title}}", name));
+      reload();
     });
   }
 
@@ -129,7 +121,7 @@ export default function init(signal: AbortSignal) {
           fill({ id: Number(row.dataset.view), name: row.dataset.name!, icon: row.dataset.icon!, query: row.dataset.query! });
           setOpen(true);
           form.scrollIntoView({ block: "nearest" });
-        } else if (action === "delete") confirmDelete(row);
+        } else if (action === "delete") deleteView(row);
         else void move(row, action === "up" ? -1 : 1);
       });
     });

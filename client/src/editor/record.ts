@@ -1,10 +1,9 @@
 import { icon } from "../lib/icon";
 import { closeLayer, openDialog } from "../lib/popup";
 import { toastError } from "../lib/toast";
+import { pad } from "./draft-time";
 import type { Session } from "./index";
 import { uploadFile } from "./upload";
-
-const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Records a voice note in the browser and attaches it. */
 export async function openRecorder(session: Session, t: (k: string) => string) {
