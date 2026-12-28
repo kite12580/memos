@@ -7,6 +7,7 @@ interface Link {
   uid: string;
   snippet: string;
   createdTs: number;
+  blurred: boolean;
 }
 
 /** Search memos by text and link the picked one, as memos' Link memo dialog does. */
@@ -26,13 +27,18 @@ export function openLinkMemo(session: Session, t: (k: string) => string) {
     const row = (l: Link) => {
       const linked = session.relations.some((r) => r.uid === l.uid);
       const el = document.createElement("div");
-      el.className = `flex cursor-pointer items-start border-b border-mu-line last:border-b-0 px-3 py-2.5 hover:bg-mu-hover/50 transition-colors mu-focus${linked ? " opacity-40 cursor-default" : ""}`;
+      el.className = `flex cursor-pointer items-start border-b border-mu-line last:border-b-0 px-3 py-2.5 hover:bg-mu-hover/50 transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-mu-focus${linked ? " opacity-40 cursor-default" : ""}`;
       el.innerHTML = `<div class="w-full flex flex-col gap-1"><div class="flex items-center gap-1.5 mu-body text-mu-text-secondary select-none">${linked ? icon("link", "mu-icon-xs shrink-0") : ""}<span data-date=""></span></div><div class="pointer-events-none flex flex-col gap-1"><div class="flex min-w-0 shrink-0 items-center gap-1.5 mu-caption text-mu-text-secondary"><span class="shrink-0 font-mono mu-caption text-mu-text-secondary/60"></span></div><div class="max-h-36 w-full overflow-hidden mu-body text-mu-text" data-snippet=""></div></div></div>`;
-      el.querySelector("[data-date]")!.textContent = new Date(l.createdTs * 1000).toLocaleString();
+      el.querySelector("[data-date]")!.textContent = new Date(l.createdTs * 1000).toLocaleString(document.documentElement.lang || undefined);
       el.querySelector(".font-mono")!.textContent = l.uid.slice(0, 6);
-      el.querySelector("[data-snippet]")!.textContent = l.snippet;
-      if (!linked) {
-        el.tabIndex = -1;
+      const snippet = el.querySelector<HTMLElement>("[data-snippet]")!;
+      snippet.textContent = l.snippet;
+      snippet.inert = l.blurred;
+      snippet.classList.toggle("blur-sm", l.blurred);
+      el.setAttribute("role", "button");
+      if (linked) el.setAttribute("aria-disabled", "true");
+      else {
+        el.tabIndex = 0;
         el.dataset.link = "";
         el.addEventListener("click", () => {
           session.relations.push(l);
@@ -73,7 +79,7 @@ export function openLinkMemo(session: Session, t: (k: string) => string) {
         const next = rows.indexOf(document.activeElement as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1);
         if (next < 0) input.focus();
         else rows[Math.min(next, rows.length - 1)]?.focus();
-      } else if (e.key === "Enter") {
+      } else if (e.key === "Enter" || (e.key === " " && document.activeElement !== input)) {
         const active = document.activeElement as HTMLElement;
         if (active !== input && !active.matches("[data-link]")) return;
         e.preventDefault();

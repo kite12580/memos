@@ -7,7 +7,6 @@ use crate::http::{Request, Response};
 use crate::views::{self as v, Ctx};
 use askama::Template;
 use jiff::Timestamp;
-use jiff::tz::TimeZone;
 use std::sync::Arc;
 
 pub struct Tile {
@@ -41,6 +40,7 @@ pub struct Link {
     pub date: String,
     pub date_iso: String,
     pub date_fmt: &'static str,
+    pub blurred: bool,
 }
 
 #[derive(Template)]
@@ -137,7 +137,8 @@ fn recording_time(name: &str) -> Option<Option<String>> {
     })
 }
 
-fn link(l: &MemoLink, now: i64, tz: &TimeZone) -> Link {
+fn link(c: &Ctx, l: &MemoLink) -> Link {
+    let (now, tz) = (c.now, &c.prefs.tz);
     let year = |ts: i64| Timestamp::from_second(ts).map(|t| t.to_zoned_datetime(tz.clone()).year()).unwrap_or_default();
     let same_year = year(l.created_ts) == year(now);
     let mut date = v::short_date(l.created_ts, tz);
@@ -150,6 +151,7 @@ fn link(l: &MemoLink, now: i64, tz: &TimeZone) -> Link {
         date,
         date_iso: h::iso(l.created_ts),
         date_fmt: if same_year { "short" } else { "date" },
+        blurred: c.tags.blurs_any(&l.tags),
     }
 }
 
@@ -242,9 +244,8 @@ pub async fn extras(app: &Arc<App>, req: &Request) -> Response {
         Err(e) => return e.into(),
     };
     let (tiles, rows) = split(&c, &v::not_inline(&list, &inline), memo_id);
-    let tz = c.prefs.tz.clone();
-    let refs = refs.iter().map(|l| link(l, c.now, &tz)).collect();
-    let backlinks = back.iter().map(|l| link(l, c.now, &tz)).collect();
+    let refs = refs.iter().map(|l| link(&c, l)).collect();
+    let backlinks = back.iter().map(|l| link(&c, l)).collect();
     html(&Extras { gallery: gallery(tiles.len()), tiles, rows, refs, backlinks, c }).with("cache-control", "no-store")
 }
 

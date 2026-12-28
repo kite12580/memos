@@ -4,7 +4,7 @@
 
 import { $, $$, go, idle, post } from "./lib/dom";
 import { formatTimes } from "./lib/time";
-import { closeAll, closeLayer, closeFor, initPopups, isOpenFor, openTemplate } from "./lib/popup";
+import { type Anchor, closeAll, closeLayer, closeFor, initPopups, isOpenFor, openTemplate } from "./lib/popup";
 import * as cards from "./lib/cards";
 import { initList } from "./lib/list";
 import { toast, toastError } from "./lib/toast";
@@ -35,9 +35,8 @@ async function onAction(el: HTMLElement, e: MouseEvent) {
       return (await ui()).playAudio(el);
     case "dialog-cancel":
       return closeLayer(el);
-    case "unblur":
-      el.closest("[data-slot=memo-body]")?.firstElementChild?.classList.remove("blur-lg");
-      return el.parentElement!.remove();
+    case "blur":
+      return (await ui()).toggleBlur(el);
     case "new-memo":
       e.preventDefault();
       return (await editor()).openGlobal();
@@ -73,13 +72,13 @@ async function onAction(el: HTMLElement, e: MouseEvent) {
 /** The card whose popup is open, for actions taken inside that popup. */
 let currentCard: HTMLElement | null = null;
 
-function onPopup(trigger: HTMLElement) {
+function onPopup(trigger: HTMLElement, at?: Anchor) {
   if (isOpenFor(trigger)) return closeAll();
   const kind = trigger.dataset.popup!;
   currentCard = cards.cardOf(trigger);
   switch (kind) {
     case "memo-menu":
-      return actions().then((a) => a.openMemoMenu(trigger));
+      return actions().then((a) => a.openMemoMenu(trigger, at));
     case "account":
       return openTemplate(trigger, "tpl-user-menu", "top", "start", (p) => {
         const rail = trigger.closest("footer")!;
@@ -115,6 +114,7 @@ document.addEventListener("click", (e) => {
   const target = e.target as HTMLElement;
   if (target.matches(".mu-dialog-backdrop, .mu-dialog-viewport")) return void (target.parentElement?.querySelector("[role=alertdialog]") || closeLayer(target));
   const checkbox = target.closest<HTMLInputElement>(".memo-content-root input.mbe-checkbox");
+  if (checkbox?.closest("[data-archived]")) return e.preventDefault();
   if (checkbox) return void actions().then((a) => a.toggleTask(checkbox));
   const copy = target.closest<HTMLElement>(".memo-content-root .mbe-code-copy");
   if (copy) return void ui().then((u) => u.copyCode(copy));
@@ -263,7 +263,7 @@ function initPage() {
   leave = new AbortController();
   const { signal } = leave;
   formatTimes();
-  cards.initClamps();
+  cards.wireCards();
   cards.markFresh();
   initTagTree();
   initList(signal);
@@ -288,4 +288,4 @@ initPage();
 document.addEventListener("memos:page", initPage);
 document.addEventListener("memos:sidebar", initTagTree);
 void import("./nav");
-idle(() => void ui());
+idle(() => void ui().then((u) => u.initContextMenu(onPopup)));

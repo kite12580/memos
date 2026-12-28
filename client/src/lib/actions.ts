@@ -1,11 +1,15 @@
 // Loaded on demand so it stays out of the first page's script budget.
 
-import { $, $$, go, post, reload, strings } from "./dom";
-import { closeLayer, openDialog, openTemplate } from "./popup";
+import { $, $$, adoptStyles, go, post, reload, strings } from "./dom";
+import { type Anchor, closeLayer, openDialog, openTemplate, restoreTo } from "./popup";
 import { formatTimes } from "./time";
 import { toast, toastError } from "./toast";
 import { layoutGrid } from "./list";
 import { articleOf, cardOf, listParam, refreshCard } from "./cards";
+
+declare const REACTION_CSS: string;
+
+adoptStyles(REACTION_CSS);
 
 async function cardAction(card: HTMLElement, path: string, body: unknown) {
   const uid = card.dataset.card!;
@@ -93,7 +97,13 @@ export function confirmDelete(card: HTMLElement) {
 }
 
 export async function react(card: HTMLElement, emoji: string) {
-  await cardAction(card, "react", { emoji });
+  const chip = `[data-action=react][data-emoji="${CSS.escape(emoji)}"]`;
+  const added = !$(chip, card);
+  const next = await cardAction(card, "react", { emoji });
+  const glyph = added && next && $(`${chip} .mu-body`, next);
+  if (!glyph || document.activeElement?.matches(":focus-visible")) return;
+  glyph.classList.add("reaction-pop");
+  glyph.addEventListener("animationend", (e) => e.animationName === "reaction-sparks" && glyph.classList.remove("reaction-pop"));
 }
 
 export async function setAllTasks(card: HTMLElement, checked: boolean) {
@@ -117,15 +127,15 @@ export async function toggleTask(input: HTMLInputElement) {
   }
 }
 
-/** The card's ⋯ menu, with the items that apply to this memo. */
-export function openMemoMenu(trigger: HTMLElement) {
+/** The card's ⋯ menu, with the items that apply to this memo; `at` is where a secondary click asked for it. */
+export function openMemoMenu(trigger: HTMLElement, at?: Anchor) {
   const card = cardOf(trigger);
   if (!card) return;
   const article = articleOf(card);
   const comment = !!card.closest("[data-comments]");
   const flags: Record<string, boolean> = { comment, detail: !comment && !!$("[data-memo-comments-section]") };
   const state = (key: string) => flags[key] ?? article.hasAttribute(`data-${key}`);
-  openTemplate(trigger, "tpl-memo-menu", "bottom", "end", (popup) => {
+  openTemplate(trigger, "tpl-memo-menu", "bottom", at ? "start" : "end", (popup) => {
     popup.dataset.for = card.dataset.card;
     for (const item of $$("[data-if]", popup)) {
       const ok = item.dataset.if!.split(" ").every((c) => (c.startsWith("!") ? !state(c.slice(1)) : state(c)));
@@ -133,6 +143,7 @@ export function openMemoMenu(trigger: HTMLElement) {
     }
     const open = $<HTMLAnchorElement>("[data-href]", popup);
     if (open) open.href = `${document.body.dataset.base}/memos/${card.dataset.card}`;
-  });
+  }, at);
+  if (at) restoreTo(article);
 }
 

@@ -28,8 +28,8 @@ function show(trigger: HTMLElement) {
   const start = trigger.dataset.tipAlign === "start";
   popup.dataset.align = start ? "start" : "center";
   if (start) {
-    popup.classList.add("flex", "flex-col", "items-start", "gap-0.5", "whitespace-nowrap", "text-left");
-    for (const line of text.split("\n")) popup.appendChild(document.createElement("span")).textContent = line;
+    popup.innerHTML = '<span class="flex flex-col gap-0.5 text-left"></span>';
+    for (const line of text.split("\n")) popup.firstElementChild!.appendChild(document.createElement("span")).textContent = line;
   } else popup.textContent = text;
   const shortcut = trigger.dataset.tipShortcut;
   if (shortcut) popup.insertAdjacentHTML("beforeend", `<span class="mu-tooltip-shortcut">${shortcut}</span>`);

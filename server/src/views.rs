@@ -217,6 +217,11 @@ impl TagStyles {
             .map(|(m, _)| m)
     }
 
+    /// Whether a memo with these tags is one to blur.
+    pub fn blurs_any(&self, tags: &[String]) -> bool {
+        tags.iter().any(|tag| self.blurs_tag(tag))
+    }
+
     fn blurs_tag(&self, tag: &str) -> bool {
         self.meta.iter().zip(&self.patterns).filter(|(m, _)| m.blur).any(|(m, re)| {
             m.tag == tag
@@ -433,6 +438,7 @@ impl MemoSide {
                     title: r.title,
                     date: r.date.clone(),
                     date_iso: r.date_iso.clone(),
+                    blurred: r.blurred,
                 })
                 .collect(),
             archived: card.archived,
@@ -769,11 +775,13 @@ pub struct RefRow {
     pub title: &'static str,
     pub date: String,
     pub date_iso: String,
+    pub blurred: bool,
 }
 
 pub struct CommentRow {
     pub uid: String,
     pub snippet: String,
+    pub blurred: bool,
 }
 
 pub struct Card {
@@ -803,9 +811,16 @@ pub struct Card {
     pub comment_count: i64,
     pub in_list: bool,
     pub blurred: bool,
+    /// A comment under a blurred memo: covered until that memo is shown.
+    pub thread_blur: bool,
 }
 
 impl Card {
+    /// Whether the body starts covered.
+    pub fn hidden(&self) -> bool {
+        self.blurred || self.thread_blur
+    }
+
     pub fn comments_strip(&self) -> bool {
         self.in_list && self.comment_count > 0
     }
@@ -1020,6 +1035,7 @@ pub fn card(c: &Ctx, m: &Memo, d: &CardData, in_list: bool) -> Card {
                     title,
                     date: short_date(ts, tz),
                     date_iso: h::iso(ts),
+                    blurred: c.tags.blurs_any(&l.tags),
                 });
             }
         }
@@ -1043,6 +1059,7 @@ pub fn card(c: &Ctx, m: &Memo, d: &CardData, in_list: bool) -> Card {
                 .map(|cm| CommentRow {
                     uid: cm.uid.clone(),
                     snippet: cm.snippet.clone(),
+                    blurred: c.tags.blurs(&cm.html),
                 })
                 .collect()
         })
@@ -1074,6 +1091,7 @@ pub fn card(c: &Ctx, m: &Memo, d: &CardData, in_list: bool) -> Card {
         comment_count: m.comment_count,
         in_list,
         blurred: c.tags.blurs(&m.html),
+        thread_blur: false,
     }
 }
 

@@ -8,6 +8,7 @@
 @import "./themes/paper.css";
 @import "./memo-markdown.css";
 @import "./composer.css";
+@import "./memo-card.css";
 
 @source "../../../server/templates";
 @source "../../../server/src";
@@ -95,7 +96,7 @@
   content-visibility: auto;
 }
 
-/* Compact mode folds a memo by its full height (lib/cards.ts initClamps), so its blocks lay out
+/* Compact mode folds a memo by its full height (lib/cards.ts clampObserver), so its blocks lay out
    with the card rather than one by one. */
 [data-clamp] .mbe-root > .mbe-lazy {
   content-visibility: visible;
@@ -105,7 +106,7 @@
    (editor/render.ts ALIASES) and in templates/partials/card.html. */
 @layer utilities {
   .m-card {
-    @apply relative flex flex-col justify-start items-start bg-mu-surface w-full px-4 py-3 gap-2 text-mu-text rounded-mu-lg border border-mu-line/70 transition-colors;
+    @apply relative flex flex-col justify-start items-start bg-mu-surface w-full px-4 pt-2 pb-3 text-mu-text rounded-mu-lg border border-mu-line/70 transition-colors;
   }
   .m-time {
     @apply shrink-0 whitespace-nowrap rounded-mu-sm text-start text-mu-text-secondary transition-colors select-none hover:text-mu-text border border-transparent focus-visible:border-mu-focus underline-offset-2 hover:underline;

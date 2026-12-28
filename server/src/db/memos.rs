@@ -357,6 +357,19 @@ pub struct MemoLink {
     pub uid: String,
     pub snippet: String,
     pub created_ts: i64,
+    pub tags: Vec<String>,
+}
+
+const LINK_COLUMNS: &str = "m.uid, m.snippet, m.created_ts, (SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id = m.id)";
+
+/// A link from a row whose [`LINK_COLUMNS`] start at `at`.
+fn link_from(r: &rusqlite::Row, at: usize) -> rusqlite::Result<MemoLink> {
+    Ok(MemoLink {
+        uid: r.get(at)?,
+        snippet: r.get(at + 1)?,
+        created_ts: r.get(at + 2)?,
+        tags: r.get::<_, Option<String>>(at + 3)?.iter().flat_map(|t| t.lines()).map(str::to_string).collect(),
+    })
 }
 
 /// The memos one memo links to, and the memos linking to it.
@@ -370,31 +383,31 @@ pub fn relations(c: &Connection, ids: &[i64]) -> DbResult<HashMap<i64, Links>> {
     }
     let list = id_list(ids);
     let mut st = c.prepare(&format!(
-        "SELECT r.memo_id, m.uid, m.snippet, m.created_ts FROM memo_relation r JOIN memo m ON m.id = r.related_id
+        "SELECT r.memo_id, {LINK_COLUMNS} FROM memo_relation r JOIN memo m ON m.id = r.related_id
          WHERE r.memo_id IN ({list}) ORDER BY m.created_ts DESC"
     ))?;
-    for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))? {
-        let (id, uid, snippet, created_ts) = row?;
-        out.entry(id).or_default().0.push(MemoLink { uid, snippet, created_ts });
+    for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, link_from(r, 1)?)))? {
+        let (id, link) = row?;
+        out.entry(id).or_default().0.push(link);
     }
     let mut st = c.prepare(&format!(
-        "SELECT r.related_id, m.uid, m.snippet, m.created_ts FROM memo_relation r JOIN memo m ON m.id = r.memo_id
+        "SELECT r.related_id, {LINK_COLUMNS} FROM memo_relation r JOIN memo m ON m.id = r.memo_id
          WHERE r.related_id IN ({list}) ORDER BY m.created_ts DESC"
     ))?;
-    for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))? {
-        let (id, uid, snippet, created_ts) = row?;
-        out.entry(id).or_default().1.push(MemoLink { uid, snippet, created_ts });
+    for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, link_from(r, 1)?)))? {
+        let (id, link) = row?;
+        out.entry(id).or_default().1.push(link);
     }
     Ok(out)
 }
 
 /// The memos with these uids, in the order given; unknown uids are skipped.
 pub fn links(c: &Connection, uids: &[String]) -> DbResult<Vec<MemoLink>> {
-    let mut st = c.prepare_cached("SELECT uid, snippet, created_ts FROM memo WHERE uid = ?")?;
+    let mut st = c.prepare_cached(&format!("SELECT {LINK_COLUMNS} FROM memo m WHERE m.uid = ?"))?;
     let mut out = Vec::with_capacity(uids.len());
     for uid in uids {
         if let Some(l) = st
-            .query_row([uid], |r| Ok(MemoLink { uid: r.get(0)?, snippet: r.get(1)?, created_ts: r.get(2)? }))
+            .query_row([uid], |r| link_from(r, 0))
             .optional()?
         {
             out.push(l);
@@ -521,17 +534,11 @@ pub fn search_links(c: &Connection, text: &str, exclude: Option<i64>, limit: usi
         conds.push(format!("m.id != {id}"));
     }
     let sql = format!(
-        "SELECT m.uid, m.snippet, m.created_ts FROM memo m WHERE {} ORDER BY m.created_ts DESC LIMIT {limit}",
+        "SELECT {LINK_COLUMNS} FROM memo m WHERE {} ORDER BY m.created_ts DESC LIMIT {limit}",
         conds.join(" AND ")
     );
     Ok(c.prepare(&sql)?
-        .query_map(params_from_iter(params.iter()), |r| {
-            Ok(MemoLink {
-                uid: r.get(0)?,
-                snippet: r.get(1)?,
-                created_ts: r.get(2)?,
-            })
-        })?
+        .query_map(params_from_iter(params.iter()), |r| link_from(r, 0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 

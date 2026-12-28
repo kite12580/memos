@@ -1,10 +1,15 @@
 // Loaded on demand so it stays out of the first page's script budget.
 
-import { $, $$, base, fromHTML, go, post, reload as softReload, request, strings } from "./lib/dom";
+import { $, $$, adoptStyles, base, fromHTML, go, post, reload as softReload, request, strings } from "./lib/dom";
 import { formatTimes } from "./lib/time";
-import { closeAll, closeLayer, enter, openDialog, openPopup, openTemplate, restore, snapshot } from "./lib/popup";
+import { type Anchor, closeAll, closeLayer, enter, openDialog, openPopup, openTemplate, restore, snapshot } from "./lib/popup";
 import { toast, toastError } from "./lib/toast";
 import { icon } from "./lib/icon";
+import { articleOf, cardOf, wireCards } from "./lib/cards";
+
+declare const DRAWER_CSS: string;
+
+adoptStyles(DRAWER_CSS);
 
 export async function setPref(key: string, value: string, reload = true) {
   try {
@@ -252,16 +257,64 @@ export function playAudio(button: HTMLElement) {
     audio.preload = "none";
     audio.hidden = true;
     row.append(audio);
-    audio.addEventListener("ended", () => setIcon("play"));
+    const player = audio;
+    const { play = button.ariaLabel!, pause = "" } = button.dataset;
+    const show = () => {
+      button.querySelector("use")?.setAttribute("href", `${document.body.dataset.sprite}#i-${player.paused ? "play" : "pause"}`);
+      button.ariaLabel = player.paused ? play : pause;
+    };
+    audio.addEventListener("play", show);
+    audio.addEventListener("pause", show);
+    audio.addEventListener("ended", () => (player.currentTime = 0));
   }
-  const setIcon = (name: string) => button.querySelector("use")?.setAttribute("href", `${document.body.dataset.sprite}#i-${name}`);
-  if (audio.paused) {
-    audio.play();
-    setIcon("pause");
-  } else {
-    audio.pause();
-    setIcon("play");
+  if (audio.paused) void audio.play().catch(toastError);
+  else audio.pause();
+}
+
+/** Covers a blurred memo again or shows it, along with what its card and page repeat of it. */
+export function toggleBlur(button: HTMLElement | null) {
+  const card = button && cardOf(button);
+  if (!card) return;
+  const body = $("[data-slot=memo-body]", articleOf(card))!;
+  const hidden = !body.inert;
+  const page = card.parentElement!;
+  for (const el of [body, ...$$("[data-thread]", $(":scope > [data-memo-comments-section]", page) ? page : card)]) {
+    el.inert = hidden;
+    if (!el.matches("[data-slot=memo-body]")) el.classList.toggle("blur-sm", hidden);
+    else if (!hidden) $("[data-slot=spoiler]", el)?.remove();
+    else {
+      $("[data-slot=clamped-content]", el)!.insertAdjacentHTML("beforeend", '<canvas data-slot="spoiler" aria-hidden="true" class="absolute inset-0 size-full pointer-events-none text-mu-text"></canvas>');
+      wireCards(el);
+    }
   }
+  const label = button.ariaLabel!;
+  button.ariaLabel = button.dataset.other!;
+  button.dataset.other = label;
+  button.innerHTML = icon(hidden ? "eye" : "eye-off", "");
+}
+
+const NATIVE_TARGETS = 'a, button, input, textarea, select, label, summary, img, audio, video, iframe, [role="button"], [role="link"], [role="checkbox"], [data-composer]';
+
+function overSelection({ clientX: x, clientY: y }: PointerEvent) {
+  const selection = getSelection();
+  if (!selection || selection.isCollapsed) return false;
+  return [...selection.getRangeAt(0).getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+}
+
+/** A secondary click on a card opens its menu there, as memos' useMemoContextMenu does. */
+export function initContextMenu(open: (trigger: HTMLElement, at: Anchor) => void) {
+  // Some browsers select the word under the pointer before they fire contextmenu, so what was selected is read here.
+  let eligible = false;
+  document.addEventListener("pointerdown", (e) => (eligible = e.pointerType !== "touch" && (e.button === 2 || (e.button === 0 && e.ctrlKey)) && !overSelection(e)), true);
+  document.addEventListener("contextmenu", (e) => {
+    const target = e.target as HTMLElement;
+    const trigger = eligible && !target.closest(NATIVE_TARGETS) && target.closest("[data-slot=memo-card]")?.querySelector<HTMLElement>("[data-popup=memo-menu]");
+    eligible = false;
+    if (!trigger) return;
+    e.preventDefault();
+    const at = new DOMRect(e.clientX, e.clientY, 0, 0);
+    open(trigger, { getBoundingClientRect: () => at });
+  });
 }
 
 const RESERVED_BESIDE_PANEL = 48 + 2 + 7 * 100 - 12;

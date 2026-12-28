@@ -1,6 +1,6 @@
 import { $, $$, fromHTML } from "./dom";
 import { formatTimes } from "./time";
-import { initClamps, markFresh } from "./cards";
+import { wireCards, markFresh } from "./cards";
 import { toastError } from "./toast";
 
 declare global {
@@ -48,7 +48,7 @@ async function loadMore(sentinel: HTMLElement, observer: IntersectionObserver) {
     append(cards);
     for (const c of cards) {
       formatTimes(c);
-      initClamps(c);
+      wireCards(c);
     }
     markFresh(list()!);
     if (next) {

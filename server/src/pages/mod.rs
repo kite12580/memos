@@ -621,6 +621,7 @@ pub fn attachment_json(base: &str, a: &atts::Attachment) -> serde_json::Value {
 pub async fn link_search(app: &Arc<App>, req: &Request) -> Response {
     let q = req.query("q").unwrap_or_default();
     let exclude = req.query("exclude");
+    let c = app.ctx(req);
     let data = app
         .db
         .with(move |conn| {
@@ -637,7 +638,7 @@ pub async fn link_search(app: &Arc<App>, req: &Request) -> Response {
             &serde_json::Value::Array(
                 links
                     .iter()
-                    .map(|l| serde_json::json!({"uid": l.uid, "snippet": l.snippet, "createdTs": l.created_ts}))
+                    .map(|l| serde_json::json!({"uid": l.uid, "snippet": l.snippet, "createdTs": l.created_ts, "blurred": c.tags.blurs_any(&l.tags)}))
                     .collect(),
             ),
         ),
@@ -674,6 +675,9 @@ pub async fn memo(app: &Arc<App>, req: &Request, uid: &str) -> Response {
     let card = cards.remove(0);
     let title = c.page_title(all[0].snippet.chars().take(60).collect::<String>().trim());
     cards.reverse();
+    for comment in &mut cards {
+        comment.thread_blur = card.blurred && !comment.blurred;
+    }
     let sb = Sidebar {
         active: "memo",
         memo: Some(v::MemoSide::new(&card, &all[0].html, cards.len())),

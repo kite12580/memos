@@ -1,6 +1,7 @@
 import { fromTemplate } from "./dom";
 
 export type Side = "bottom" | "top" | "inline-end";
+export type Anchor = Pick<Element, "getBoundingClientRect">;
 export type Align = "start" | "end" | "center";
 
 interface Layer {
@@ -104,7 +105,7 @@ function onPointerOver(e: PointerEvent) {
 }
 
 /** Places `positioner` next to `anchor` inside the viewport, flipping when it would overflow. */
-function place(positioner: HTMLElement, popup: HTMLElement, anchor: HTMLElement, side: Side, align: Align) {
+function place(positioner: HTMLElement, popup: HTMLElement, anchor: Anchor, side: Side, align: Align) {
   const a = anchor.getBoundingClientRect();
   const p = popup.getBoundingClientRect();
   const vw = document.documentElement.clientWidth;
@@ -171,6 +172,9 @@ export function closeFrom(index: number) {
   if (lost && back?.isConnected) back.focus({ preventScroll: true });
 }
 
+/** Sends focus to `el` once the popup that just opened closes. */
+export const restoreTo = (el: HTMLElement) => void (stack[stack.length - 1].restore = el);
+
 export const closeAll = () => closeFrom(0);
 
 export function closeFor(trigger: HTMLElement) {
@@ -231,7 +235,7 @@ export function isOpenFor(trigger: HTMLElement) {
  * Opens `popup` anchored to `trigger`. A popup opened from inside another
  * stays as its child; anything else closes the open ones first.
  */
-export function openPopup(trigger: HTMLElement, popup: HTMLElement, side: Side = "bottom", align: Align = "start", onClose?: () => void, anchor = trigger) {
+export function openPopup(trigger: HTMLElement, popup: HTMLElement, side: Side = "bottom", align: Align = "start", onClose?: () => void, anchor: Anchor = trigger) {
   const parentIndex = stack.findIndex((l) => l.el.contains(trigger));
   closeFrom(parentIndex + 1);
   const positioner = document.createElement("div");
@@ -262,7 +266,7 @@ export function openPopup(trigger: HTMLElement, popup: HTMLElement, side: Side =
   return positioner;
 }
 
-export function openTemplate(trigger: HTMLElement, id: string, side: Side = "bottom", align: Align = "start", setup?: (popup: HTMLElement) => void, anchor = trigger) {
+export function openTemplate(trigger: HTMLElement, id: string, side: Side = "bottom", align: Align = "start", setup?: (popup: HTMLElement) => void, anchor: Anchor = trigger) {
   const frag = fromTemplate(id);
   const popup = frag?.firstElementChild as HTMLElement | null;
   if (!popup) return null;

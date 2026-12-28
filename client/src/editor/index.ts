@@ -8,7 +8,7 @@ import { icon } from "../lib/icon";
 import { closeAll, closeLayer, openDialog, openPopup } from "../lib/popup";
 import { formatTimes } from "../lib/time";
 import { toastError } from "../lib/toast";
-import { articleOf, fresh, initClamps, markFresh, replaceCard } from "../lib/cards";
+import { articleOf, fresh, wireCards, markFresh, replaceCard } from "../lib/cards";
 import { refreshChrome } from "../lib/actions";
 import { layoutGrid } from "../lib/list";
 import { MEMO_EDITOR_THEME, memoEditorLabels, memoExtensions, memoResolveUrl, memoSanitizeHtml, memoTagOptions } from "../memos/memo-markdown";
@@ -358,7 +358,7 @@ function insertCard(html: string, composer: HTMLElement) {
     layoutGrid();
   }
   formatTimes(card);
-  initClamps(card);
+  wireCards(card);
   markFresh();
 }
 

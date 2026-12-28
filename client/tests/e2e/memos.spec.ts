@@ -129,3 +129,22 @@ test("a submenu opened by hover leaves focus on its trigger", async ({ page }) =
   await expect(page.locator("[data-key=theme]").first()).toBeVisible();
   await expect(theme).toBeFocused();
 });
+
+test("a secondary click on a card opens its menu there and Escape returns to the card", async ({ page, request }) => {
+  const uid = await memo(request, "right click here, or [on a link](https://example.com)");
+  await page.goto("/");
+  const card = page.locator(`#m-${uid}`);
+  const text = (await card.locator(".memo-content-root").boundingBox())!;
+  const at = { x: text.x + text.width - 40, y: text.y + 10 };
+  const menu = page.locator("[role=menu]");
+  await expect(async () => {
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await expect(menu).toBeVisible({ timeout: 500 });
+  }).toPass();
+  const box = (await menu.boundingBox())!;
+  expect(Math.abs(box.y - at.y)).toBeLessThan(12);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeFocused();
+  await card.locator("a.mbe-link, .memo-content-root a").first().click({ button: "right" });
+  await expect(menu).toHaveCount(0);
+});

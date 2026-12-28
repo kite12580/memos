@@ -1,0 +1,57 @@
+/* A reaction just added: its glyph pops and eight dots radiate from its center. */
+.reaction-pop > span {
+  animation: reaction-pop 450ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.reaction-pop::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  translate: -50% -50%;
+  color: var(--reaction-color, currentColor);
+  box-shadow:
+    -14px -6px,
+    -7px -18px,
+    6px -14px,
+    13px -10px,
+    12px 8px,
+    7px 18px,
+    -6px 14px,
+    -15px 7px;
+  opacity: 0;
+  animation: reaction-sparks 550ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction-pop > span,
+  .reaction-pop::after {
+    animation-duration: 0s;
+  }
+}
+
+@keyframes reaction-pop {
+  from {
+    transform: scale(0.7) rotate(-16deg);
+  }
+  42% {
+    transform: scale(1.3) rotate(10deg);
+  }
+}
+
+@keyframes reaction-sparks {
+  from {
+    transform: scale(0.25);
+    opacity: 1;
+  }
+  28% {
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.05);
+    opacity: 0;
+  }
+}

@@ -26,9 +26,11 @@ export function replaceCard(card: HTMLElement, html: string) {
   if (!next) return card.remove();
   const active = document.activeElement?.closest(FOCUSABLE);
   const at = active && card.contains(active) ? $$(FOCUSABLE, card).indexOf(active as HTMLElement) : -1;
+  const shown = $("[data-action=blur] .lucide-eye-off", card);
   card.replaceWith(next);
   formatTimes(next);
-  initClamps(next);
+  wireCards(next);
+  if (shown) void import("../ui").then((ui) => ui.toggleBlur($("[data-action=blur]", next)));
   markFresh(next.parentElement ?? document);
   if (at >= 0) $$(FOCUSABLE, next)[at]?.focus({ preventScroll: true });
   return next;
@@ -56,6 +58,11 @@ export async function copyContent(card: HTMLElement) {
   toast(strings.contentCopied);
 }
 
+/**
+ * Folds memos taller than memos' 420px trigger behind "Show more". Cards in the
+ * list skip layout until they near the screen (`content-visibility: auto`), so
+ * each is measured when it first comes into view.
+ */
 const clampObserver = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     if (!entry.isIntersecting) continue;
@@ -64,13 +71,11 @@ const clampObserver = new IntersectionObserver((entries) => {
   }
 });
 
-/**
- * Folds memos taller than memos' 420px trigger behind "Show more". Cards in the
- * list skip layout until they near the screen (`content-visibility: auto`), so
- * each is measured when it first comes into view.
- */
-export function initClamps(root: ParentNode = document) {
+/** Starts what a card needs once it is on the page. */
+export function wireCards(root: ParentNode = document) {
   for (const section of $$("[data-clamp]", root)) clampObserver.observe(section);
+  const spoilers = $$<HTMLCanvasElement>("canvas[data-slot=spoiler]", root);
+  if (spoilers.length) void import("../spoiler").then((s) => spoilers.forEach(s.animate));
 }
 
 function measureClamp(section: HTMLElement) {

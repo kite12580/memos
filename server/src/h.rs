@@ -96,6 +96,35 @@ pub fn tag_mark() -> Html {
     slot("hash", "mu-icon-sm")
 }
 
+/// A file's name on a metadata row: on phones, where the row leaves out the type, a short
+/// extension stays visible when the name is cut.
+pub fn filename(name: &str) -> Html {
+    let ext = name.rfind('.').filter(|&at| {
+        let ext = &name[at + 1..];
+        at > 0 && (1..=8).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric())
+    });
+    Html(match ext {
+        Some(at) => format!(
+            r#"<span class="min-w-0 flex-1 truncate text-mu-text max-sm:flex"><span class="truncate">{}</span><span class="shrink-0">{}</span></span>"#,
+            escape(&name[..at]),
+            escape(&name[at..])
+        ),
+        None => format!(r#"<span class="min-w-0 flex-1 truncate text-mu-text">{}</span>"#, escape(name)),
+    })
+}
+
+/// The hue memos tints a selected reaction with, by its first character.
+pub fn reaction_hue(emoji: &str) -> u32 {
+    match emoji.chars().next().unwrap_or_default() {
+        '❤' | '💕' | '💖' | '💗' | '💓' | '💞' | '💘' | '💝' | '🩷' | '😍' | '🥰' | '😘' | '🌸' => 355,
+        '🔥' | '🧡' | '💥' | '💯' | '😡' | '🤬' => 40,
+        '👍' | '👎' | '👏' | '🤝' | '💪' | '💛' | '⭐' | '🌟' | '✨' | '😀'..='🙏' => 75,
+        '✅' | '💚' | '🌱' | '🌿' | '🍀' => 150,
+        '🎉' | '🥳' | '🚀' | '💜' | '🦄' => 295,
+        _ => 255,
+    }
+}
+
 pub fn human_size(bytes: i64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
     if bytes < 1024 {

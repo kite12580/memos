@@ -105,9 +105,17 @@ test("tag rules color tags and blur their memos and those of child tags", async 
   await page.goto(`/memos/${uid}`);
   const card = page.locator(`article#m-${uid}`);
   await expect(card.locator('.mbe-tag[data-tag="paint"]')).toHaveCSS("background-color", /0\.18\)$/);
-  await expect(card.locator("[data-slot=memo-body] > div").first()).toHaveClass(/blur-lg/);
+  const body = card.locator("[data-slot=memo-body]");
+  await expect(body).toHaveAttribute("inert", "");
+  await expect(card.locator("canvas[data-ready]")).toHaveCount(1);
   await card.getByRole("button", { name: "Show content" }).click();
-  await expect(card.locator("[data-slot=memo-body] > div").first()).not.toHaveClass(/blur-lg/);
+  await expect(body).not.toHaveAttribute("inert", "");
+  await card.locator("[data-popup=reactions]").first().click();
+  await page.locator("[data-emoji]").first().click();
+  await expect(card.locator("[data-action=react]")).toBeVisible();
+  await expect(body).not.toHaveAttribute("inert", "");
+  await card.getByRole("button", { name: "Blur content" }).click();
+  await expect(body).toHaveAttribute("inert", "");
 
   await page.goto("/settings#tags");
   await section.locator("[data-edit-color]").click();

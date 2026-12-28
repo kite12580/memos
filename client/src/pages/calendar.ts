@@ -2,7 +2,7 @@
 // layoutForCellSize does, the year of months to pick from, arrow-key moves between days, the
 // open day's panel beside the grid, and on phones the chosen day's memos under it.
 
-import { initClamps } from "../lib/cards";
+import { wireCards } from "../lib/cards";
 import { $, $$, base, fromHTML, go, request } from "../lib/dom";
 import { closeAll, enter, isOpenFor, openPopup } from "../lib/popup";
 import { formatTimes } from "../lib/time";
@@ -227,7 +227,7 @@ export default function init(signal: AbortSignal) {
       holder.dataset.dayCards = "";
       holder.replaceChildren(...$("[data-day-cards]", day)!.childNodes);
       formatTimes(holder);
-      initClamps(holder);
+      wireCards(holder);
       document.dispatchEvent(new CustomEvent("memos:cards"));
     } catch (e) {
       toastError(e);
@@ -261,7 +261,7 @@ export default function init(signal: AbortSignal) {
         u.fitPanel();
       });
       formatTimes(next);
-      initClamps(next);
+      wireCards(next);
       document.dispatchEvent(new CustomEvent("memos:cards"));
     } catch (e) {
       toastError(e);
