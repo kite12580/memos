@@ -496,16 +496,6 @@ pub fn all_tags(c: &Connection) -> DbResult<Vec<String>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Top-level memos that are not archived, by tag.
-pub fn tagged(c: &Connection) -> DbResult<Vec<(String, i64)>> {
-    Ok(c.prepare_cached(
-        "SELECT t.tag, t.memo_id FROM memo_tag t JOIN memo m ON m.id = t.memo_id
-         WHERE m.archived = 0 AND m.parent_id IS NULL",
-    )?
-    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-    .collect::<rusqlite::Result<_>>()?)
-}
-
 /// Creation times of top-level memos, archived or not, in `[from, to)`.
 pub fn created_between(c: &Connection, from: i64, to: i64, archived: bool) -> DbResult<Vec<i64>> {
     Ok(c.prepare_cached(

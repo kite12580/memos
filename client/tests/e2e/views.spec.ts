@@ -61,7 +61,7 @@ test("refuses a view without a title", async ({ page }) => {
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.locator("#view-filter").fill("is:pinned");
   await page.locator("[data-save]").click();
-  await expect(page.locator(".mu-toast-danger")).toContainText("Title and filter cannot be empty");
+  await expect(page.locator(".mu-toast-danger")).toContainText("Enter a title and a filter.");
 });
 
 test("edits and deletes a view from its sidebar menu", async ({ page }) => {
@@ -83,9 +83,9 @@ test("edits and deletes a view from its sidebar menu", async ({ page }) => {
   await page.goto(`/?view=${id}`);
   await sidebar.getByRole("button", { name: "Edit Sidebar view" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Are you sure you want to delete view `Sidebar view`?");
+  await expect(page.getByRole("alertdialog")).toContainText("Delete view “Sidebar view”?");
   await page.locator("[data-action=dialog-ok]").click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator(".mu-toast")).toContainText("View `Sidebar view` deleted successfully");
+  await expect(page.locator(".mu-toast")).toContainText("View “Sidebar view” deleted");
   await expect(sidebar.getByRole("button", { name: "Sidebar view", exact: true })).toHaveCount(0);
 });

@@ -9,7 +9,7 @@ test("shows the month with each day's excerpt and photo, and opens a day's memos
   await memo(request, "Calendar excerpt line\nsecond line #cal", { attachments: [photo], createdTs: dawn });
   await page.goto("/calendar");
   const cell = page.locator(`[data-calendar-date="${today()}"]`);
-  await expect(cell).toHaveAttribute("aria-label", /memos? in/);
+  await expect(cell).toHaveAttribute("aria-label", /· \d+ memos?$/);
   await expect(cell.locator("[data-excerpt]")).toContainText("Calendar excerpt line");
   await expect(cell.locator("[data-preview] img").first()).toHaveAttribute("src", new RegExp(photo));
   await expect(cell).toHaveClass(/bg-mu-primary\//);
@@ -86,7 +86,7 @@ test("a sidebar tag narrows the month and its days", async ({ page, request }) =
   await page.goto("/calendar");
   await page.locator("#sidebar").getByRole("button", { name: /^#calnarrow,/ }).click();
   await expect(page).toHaveURL(new RegExp(`/calendar/${thisMonth()}\\?q=%23calnarrow$`));
-  await expect(page.locator(`[data-calendar-date="${today()}"]`)).toHaveAttribute("aria-label", `1 memo in ${today()}`);
+  await expect(page.locator(`[data-calendar-date="${today()}"]`)).toHaveAttribute("aria-label", `${today()} · 1 memo`);
   await page.locator(`[data-calendar-date="${today()}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/calendar/${today()}\\?q=%23calnarrow$`));
   await expect(page.locator(`[data-day-panel="${today()}"] article`)).toHaveCount(1);

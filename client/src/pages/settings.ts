@@ -1,9 +1,8 @@
 // The settings page: the language picker, the account and server dialogs and the tag rules editor. Section
 // switching runs inline in the page so the right section shows at once.
 
-import { $, $$, fromTemplate, post, reload } from "../lib/dom";
-import { icon } from "../lib/icon";
-import { closeAll, type ListNav, listNav, openDialog, openPopup } from "../lib/popup";
+import { $, $$, post, reload } from "../lib/dom";
+import { closeAll, closeFor, isOpenFor, type ListNav, listNav, openDialog, openPopup, openTemplate } from "../lib/popup";
 import { toastError } from "../lib/toast";
 
 export default function init(_signal: AbortSignal) {
@@ -89,167 +88,153 @@ export default function init(_signal: AbortSignal) {
     input.addEventListener("blur", () => setTimeout(() => document.activeElement !== input && popup && closeAll(), 0));
   }
 
-  interface Rule {
-    color: string;
-    blur: boolean;
-  }
-
-  function setChecked(box: HTMLElement, on: boolean) {
-    box.toggleAttribute("data-checked", on);
-    box.toggleAttribute("data-unchecked", !on);
-    box.setAttribute("aria-checked", String(on));
-    box.innerHTML = on ? `<span data-checked="" class="mu-checkbox-indicator">${icon("check", "")}</span>` : "";
-  }
-
-  const setDisabled = (el: HTMLElement, off: boolean) => {
-    (el as HTMLButtonElement).disabled = off;
-    el.toggleAttribute("data-disabled", off);
-  };
-
-  function validPattern(pattern: string) {
+  async function saveRule(json: Record<string, unknown>) {
     try {
-      new RegExp(pattern);
-    } catch {
-      return false;
+      await post("/tags", json);
+      closeAll();
+      reload();
+    } catch (e) {
+      toastError(e);
     }
-    return !/\((?:[^()]*[*+?{][^()]*)\)[*+?{]/.test(pattern);
   }
 
   function initTags() {
     const section = $("[data-tags]", root)!;
-    const list = $("[data-rules]", section)!;
-    const name = $<HTMLInputElement>("[data-new-tag]", section)!;
-    const newColor = $<HTMLInputElement>("[data-new-color]", section)!;
-    const newClear = $("[data-new-clear]", section)!;
-    const newBlur = $("[data-new-blur]", section)!;
-    const add = $("[data-add]", section)!;
-    const save = $("[data-save-tags]", root)!;
-    const original = new Map<string, Rule>();
-    let pickedColor = "";
-    const rows = () => $$("[data-rule]", list);
-    const state = (row: HTMLElement): Rule => ({ color: row.dataset.color!, blur: row.dataset.blur === "true" });
-    for (const row of rows()) original.set(row.dataset.rule!, state(row));
-
-    const changed = () => {
-      const now = new Map(rows().map((r) => [r.dataset.rule!, state(r)]));
-      if (now.size !== original.size) return true;
-      for (const [tag, rule] of now) {
-        const was = original.get(tag);
-        if (!was || was.color !== rule.color || was.blur !== rule.blur) return true;
+    const childOf = (tag: string, rule: string) => {
+      if (tag === rule) return true;
+      if (!/[.*+?^${}()|[\]\\]/.test(rule)) return tag.startsWith(`${rule}/`);
+      try {
+        return new RegExp(`^(?:${rule})$`).test(tag);
+      } catch {
+        return false;
       }
-      return false;
-    };
-    const refresh = () => {
-      const n = rows().length;
-      list.hidden = n === 0;
-      $("[data-no-rules]", section)!.hidden = n > 0;
-      $("[data-rule-count]", section)!.textContent = String(n);
-      setDisabled(save, !changed());
-    };
-    const paint = (row: HTMLElement) => {
-      const color = row.dataset.color!;
-      const swatch = $("[data-swatch]", row)!;
-      swatch.style.backgroundColor = color || "#ffffff";
-      swatch.classList.toggle("bg-mu-canvas", !color);
-      $<HTMLInputElement>("[data-rule-color]", row)!.value = color || "#ffffff";
-      const clear = $("[data-rule-clear]", row)!;
-      $(".mu-button-label", clear)!.textContent = color || section.dataset.default!;
-      setDisabled(clear, !color);
-      setChecked($("[data-rule-blur]", row)!, row.dataset.blur === "true");
     };
 
-    name.addEventListener("input", () => {
-      setDisabled(add, !name.value.trim());
-      $("[data-new-field]", section)!.removeAttribute("data-invalid");
-      $("[data-new-error]", section)?.remove();
-    });
-    name.addEventListener("keydown", (e) => e.key === "Enter" && add.click());
-    newColor.addEventListener("input", () => {
-      pickedColor = newColor.value;
-      setDisabled(newClear, false);
-    });
-    newClear.addEventListener("click", () => {
-      pickedColor = "";
-      newColor.value = "#ffffff";
-      setDisabled(newClear, true);
-    });
-    add.addEventListener("click", () => {
-      const tag = name.value.trim().replace(/^#/, "");
-      if (!tag) return;
-      const problem = rows().some((r) => r.dataset.rule === tag)
-        ? section.dataset.exists!
-        : !validPattern(tag)
-          ? section.dataset.invalidRegex!
-          : "";
-      if (problem) {
-        const field = $("[data-new-field]", section)!;
-        field.setAttribute("data-invalid", "");
-        $("[data-new-error]", field)?.remove();
-        const error = document.createElement("div");
-        error.className = "mu-field-error mu-caption";
-        error.dataset.newError = "";
-        error.textContent = problem;
-        field.append(error);
-        return;
+    const editRule = (mode: string, editing?: HTMLElement) => (dialog: HTMLElement) => {
+      const blur = mode === "blur";
+      for (const el of $$("[data-mode]", dialog)) el.hidden = el.dataset.mode !== mode;
+      $(editing ? "[data-new-rule]" : "[data-old-rule]", dialog)!.hidden = true;
+      const field = $("[data-name-field]", dialog)!;
+      const hint = $("[data-name-hint]", field)!;
+      const input = $<HTMLInputElement>("input", field)!;
+      const submit = $<HTMLButtonElement>("[type=submit]", dialog)!;
+      const custom = $<HTMLInputElement>("input[type=color]", dialog)!;
+      const preview = $("[data-preview]", dialog)!;
+      const original = editing?.dataset.color ?? "";
+      const taken = $$(blur ? "[data-blur-rule]" : "[data-color-rule]", section);
+      const has = (tag: string) => taken.some((r) => r.dataset.label === `#${tag}`);
+      let color = original;
+      if (editing) {
+        field.hidden = true;
+        input.removeAttribute("role");
+        input.disabled = true;
       }
-      const row = fromTemplate("tpl-tag-rule")!.firstElementChild as HTMLElement;
-      row.dataset.rule = tag;
-      row.dataset.color = pickedColor;
-      row.dataset.blur = String(newBlur.getAttribute("aria-checked") === "true");
-      $("[data-rule-name]", row)!.textContent = tag;
-      const used = $$<HTMLOptionElement>("#known-tags option", section).find((o) => o.value === tag)?.dataset.used;
-      if (used) $("[data-rule-count]", row)!.textContent = used;
-      paint(row);
-      const after = rows().find((r) => r.dataset.rule! > tag);
-      if (after) after.before(row);
-      else list.append(row);
-      name.value = "";
-      setDisabled(add, true);
-      newClear.click();
-      setChecked(newBlur, false);
-      refresh();
-    });
+
+      const name = () => input.value.trim().replace(/^#/, "");
+      const update = () => {
+        const tag = name();
+        const label = editing?.dataset.label ?? (tag && `#${tag}`);
+        const source = blur && tag ? taken.find((r) => childOf(tag, r.dataset.blurRule!)) : undefined;
+        const duplicate = !editing && has(tag);
+        hint.textContent = duplicate
+          ? section.dataset.exists!
+          : source
+            ? section.dataset.inherited!.replace("{{rule}}", source.dataset.label!)
+            : blur
+              ? section.dataset.hint!
+              : "";
+        hint.hidden = !hint.textContent;
+        submit.disabled = !label || duplicate || !!source || (!blur && color === original);
+        submit.toggleAttribute("data-disabled", submit.disabled);
+        preview.hidden = !label;
+        preview.title = label;
+        preview.style.setProperty("--mu-badge-color", color);
+        if (!color) preview.style.removeProperty("--mu-badge-color");
+        $("span span", preview)!.textContent = label;
+        for (const button of $$("[data-color]", dialog)) {
+          const on = button.dataset.color === color;
+          button.setAttribute("aria-pressed", String(on));
+          const check = color ? $(".text-white", button) : null;
+          if (check || button.dataset.color) $("svg", button)!.toggleAttribute("hidden", !on);
+        }
+        if (color) custom.value = color;
+      };
+
+      const list = document.createElement("div");
+      list.setAttribute("role", "listbox");
+      list.className = "mu-combobox-list";
+      list.append($<HTMLTemplateElement>("[data-names]", field)!.content.cloneNode(true));
+      const options = $$("[role=option]", list).filter((o) => (has(o.dataset.tag!) ? o.remove() : true));
+      let popup: HTMLElement | null = null;
+      let nav: ListNav | null = null;
+      const LIMIT = 50;
+      const filter = () => {
+        const q = name().toLowerCase();
+        let shown = 0;
+        for (const o of options) o.hidden = !o.dataset.tag!.toLowerCase().includes(q) || ++shown > LIMIT;
+        nav?.highlight(undefined);
+        return shown;
+      };
+      const pick = (option?: HTMLElement) => {
+        if (!option) return;
+        input.value = option.dataset.tag!;
+        closeFor(input);
+        update();
+      };
+      const suggest = () => {
+        if (!filter()) return closeFor(input);
+        if (popup) return;
+        popup = document.createElement("div");
+        popup.className = "mu-combobox-popup mu-popup mu-popup-motion mu-base mu-s-md";
+        popup.append(list);
+        const closed = new AbortController();
+        popup.addEventListener("pointerdown", (e) => e.preventDefault(), { signal: closed.signal });
+        nav = listNav(list, input, () => options.filter((o) => !o.hidden), pick, { signal: closed.signal });
+        openPopup(input, popup, "bottom", "start", () => {
+          closed.abort();
+          popup = nav = null;
+        }, input.parentElement!).style.setProperty("--anchor-width", `${input.parentElement!.offsetWidth}px`);
+        input.focus();
+      };
+      list.addEventListener("click", (e) => pick((e.target as HTMLElement).closest<HTMLElement>("[role=option]") ?? undefined));
+      input.addEventListener("input", () => {
+        update();
+        suggest();
+      });
+      input.addEventListener("click", suggest);
+      input.addEventListener("keydown", (e) => !popup && e.key === "ArrowDown" && suggest());
+
+      dialog.addEventListener("click", (e) => {
+        const button = (e.target as HTMLElement).closest<HTMLElement>("button[data-color]");
+        if (!button) return;
+        color = button.dataset.color!;
+        update();
+      });
+      custom.addEventListener("input", () => {
+        color = custom.value;
+        update();
+      });
+      $("form", dialog)!.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (submit.disabled) return;
+        const rule = editing ? { rule: editing.dataset.colorRule } : { tag: name() };
+        void saveRule({ ...rule, ...(blur ? { blur: true } : { color }) });
+      });
+      update();
+    };
 
     section.addEventListener("click", (e) => {
-      const t = e.target as HTMLElement;
-      const box = t.closest<HTMLElement>("[role=checkbox]") ?? t.closest("label")?.querySelector<HTMLElement>("[role=checkbox]");
-      if (box && box === newBlur) return setChecked(box, box.getAttribute("aria-checked") !== "true");
-      const row = t.closest<HTMLElement>("[data-rule]");
-      if (!row) return;
-      if (box) {
-        row.dataset.blur = String(row.dataset.blur !== "true");
-        e.preventDefault();
-      } else if (t.closest("[data-rule-clear]")) row.dataset.color = "";
-      else if (t.closest("[data-rule-delete]")) {
-        row.remove();
-        return refresh();
-      } else return;
-      paint(row);
-      refresh();
-    });
-    section.addEventListener("input", (e) => {
-      const input = (e.target as HTMLElement).closest<HTMLInputElement>("[data-rule-color]");
-      const row = input?.closest<HTMLElement>("[data-rule]");
-      if (!input || !row) return;
-      row.dataset.color = input.value;
-      paint(row);
-      refresh();
-    });
-
-    save.addEventListener("click", async () => {
-      const now = new Map(rows().map((r) => [r.dataset.rule!, state(r)]));
-      const writes: [string, Rule][] = [];
-      for (const [tag, rule] of now) {
-        const was = original.get(tag);
-        if (!was || was.color !== rule.color || was.blur !== rule.blur) writes.push([tag, rule]);
-      }
-      for (const tag of original.keys()) if (!now.has(tag)) writes.push([tag, { color: "", blur: false }]);
-      try {
-        for (const [tag, rule] of writes) await post("/tags", { tag, ...rule });
-        reload();
-      } catch (e) {
-        toastError(e);
-      }
+      const button = (e.target as HTMLElement).closest<HTMLElement>("button");
+      if (!button) return;
+      const row = button.closest<HTMLElement>("li");
+      if (button.dataset.addRule) openDialog("tpl-tag-rule", editRule(button.dataset.addRule));
+      else if (row?.dataset.colorRule) openDialog("tpl-tag-rule", editRule("color", row));
+      else if (row && isOpenFor(button)) closeAll();
+      else if (row)
+        openTemplate(button, "tpl-rule-menu", "bottom", "end", (menu) => {
+          $("[data-rule-label]", menu)!.textContent = row.dataset.label!;
+          $("[data-remove-blur]", menu)!.addEventListener("click", () => void saveRule({ rule: row.dataset.blurRule, blur: false }));
+        });
     });
   }
 
@@ -269,7 +254,7 @@ export default function init(_signal: AbortSignal) {
     button.setAttribute("data-disabled", "");
     try {
       await post("/profile", body);
-      sessionStorage.setItem("toast", $("[data-tags]", root)!.dataset.saved!);
+      sessionStorage.setItem("toast", root.dataset.saved!);
       reload();
     } catch (e) {
       toastError(e);

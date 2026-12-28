@@ -70,7 +70,7 @@ test("pairs an Apple Live Photo into one Live tile that moves, plays and goes aw
   const rows = page.locator("[data-unused]").filter({ hasText: "IMG_0001" });
   await expect(rows).toHaveCount(2);
   const [still, video] = await rows.evaluateAll((els) => els.map((el) => el.querySelector("a[href*='/file/']")!.getAttribute("href")!));
-  await page.getByRole("button", { name: "Delete all unused" }).click();
+  await page.getByRole("button", { name: "Delete unused attachments" }).click();
   await page.locator("[data-action=dialog-ok]").click();
   await expect(page.getByText("No data found.")).toBeVisible();
   for (const href of [still, video]) expect((await request.get(href)).status()).toBe(404);

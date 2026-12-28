@@ -10,7 +10,9 @@ mod data {
 const NAMES: &[(&str, &str)] = &[
     ("ar", "العربية"),
     ("az", "Azərbaycan"),
+    ("be", "Беларуская"),
     ("bg", "Български"),
+    ("bn", "বাংলা"),
     ("ca", "Català"),
     ("cs", "Čeština"),
     ("da", "Dansk"),
@@ -124,10 +126,13 @@ impl T {
                 return t;
             }
             let lower = tag.to_ascii_lowercase();
-            let script = if lower.starts_with("zh") {
+            let primary = lower.split('-').next().unwrap_or("");
+            let script = if primary == "zh" {
                 if ["tw", "hk", "mo", "hant"].iter().any(|r| lower.contains(r)) { "zh-Hant" } else { "zh-Hans" }
+            } else if primary == "no" {
+                "nb"
             } else {
-                lower.split('-').next().unwrap_or("")
+                primary
             };
             if let Some(t) = T::new(script) {
                 return t;
@@ -203,6 +208,9 @@ mod tests {
         assert_eq!(T::pick(None, Some("zh-TW")).lang, "zh-Hant");
         assert_eq!(T::pick(None, Some("zh-CN")).lang, "zh-Hans");
         assert_eq!(T::pick(None, Some("pt")).lang, "pt-BR");
+        assert_eq!(T::pick(None, Some("zh-MO")).lang, "zh-Hant");
+        assert_eq!(T::pick(None, Some("no-NO")).lang, "nb");
+        assert_eq!(T::pick(None, Some("fil,sv;q=0.8")).lang, "sv");
         assert_eq!(T::pick(Some("xx"), None).lang, "en");
     }
 

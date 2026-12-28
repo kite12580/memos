@@ -48,11 +48,11 @@ test("toasts archive and restore", async ({ page, request }) => {
   await page.goto("/");
   await page.locator(`article#m-${uid} [data-popup=memo-menu]`).click();
   await page.locator("[role=menu] [data-action=archive]").click();
-  await expect(page.locator(".mu-toast")).toContainText("Archived successfully");
+  await expect(page.locator(".mu-toast")).toContainText("Archived");
   await page.goto(`/memos/${uid}`);
   await page.locator(`article#m-${uid} [data-popup=memo-menu]`).click();
   await page.locator("[role=menu] [data-action=archive]").click();
-  await expect(page.locator(".mu-toast")).toContainText("Restored successfully");
+  await expect(page.locator(".mu-toast")).toContainText("Restored");
 });
 
 test("a tag in a memo filters by it, from the mouse or the keyboard", async ({ page, request }) => {

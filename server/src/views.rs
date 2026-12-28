@@ -123,8 +123,9 @@ impl Prefs {
 }
 
 /// The tag settings as the stylesheet every page carries: custom colors
-/// and the tags whose memos are blurred. Each rule is an anchored pattern;
-/// the first rule matching a tag, exact names before patterns, applies.
+/// and the tags whose memos are blurred. Each rule is a tag name or an anchored
+/// pattern. A color comes from the tag's own rule, else the first pattern with a
+/// color; a blur from any rule for the tag or one of its parents.
 #[derive(Default)]
 pub struct TagStyles {
     pub meta: Vec<TagMeta>,
@@ -138,8 +139,44 @@ fn css_string(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"").replace('<', "\\3c ")
 }
 
+const PATTERN_SYNTAX: [char; 14] = ['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'];
+const DESCENDANTS: &str = "(/.*)?";
+
 pub fn is_pattern(rule: &str) -> bool {
-    rule.contains(['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'])
+    rule.contains(PATTERN_SYNTAX)
+}
+
+/// The rule that colors exactly `tag`.
+pub fn color_rule(tag: &str) -> String {
+    let mut out = String::with_capacity(tag.len());
+    for c in tag.chars() {
+        if PATTERN_SYNTAX.contains(&c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The rule that blurs `tag` and its children.
+pub fn blur_rule(tag: &str) -> String {
+    let rule = color_rule(tag);
+    if rule == tag { rule } else { rule + DESCENDANTS }
+}
+
+/// `#tag` for a rule that names one tag, else the pattern as written.
+pub fn rule_label(rule: &str) -> String {
+    if !is_pattern(rule) {
+        return format!("#{rule}");
+    }
+    let literal = rule.strip_suffix(DESCENDANTS);
+    let mut name = String::new();
+    let mut chars = literal.unwrap_or(rule).chars();
+    while let Some(c) = chars.next() {
+        name.push(if c == '\\' { chars.next().unwrap_or(c) } else { c });
+    }
+    let own = if literal.is_some() { blur_rule(&name) } else { color_rule(&name) };
+    if own == rule { format!("#{name}") } else { rule.to_string() }
 }
 
 impl TagStyles {
@@ -163,7 +200,7 @@ impl TagStyles {
         }
         let mut colored = vec![];
         for tag in tags {
-            let Some(m) = styles.find(tag).filter(|m| !m.color.is_empty()) else { continue };
+            let Some(m) = styles.color(tag) else { continue };
             let sel = format!(r#".mbe-tag[data-tag="{}"]"#, css_string(tag));
             styles.css.push_str(&format!("{sel}{{--tag-color:{}}}", m.color));
             colored.push(sel);
@@ -178,14 +215,23 @@ impl TagStyles {
         styles
     }
 
-    /// The rule for `tag`: its exact name, else the first pattern it matches.
-    pub fn find(&self, tag: &str) -> Option<&TagMeta> {
-        self.meta.iter().find(|m| m.tag == tag).or_else(|| {
-            self.meta
-                .iter()
-                .zip(&self.patterns)
-                .find(|(_, re)| re.as_ref().is_some_and(|re| re.is_match(tag)))
-                .map(|(m, _)| m)
+    fn color(&self, tag: &str) -> Option<&TagMeta> {
+        let colored = || self.meta.iter().zip(&self.patterns).filter(|(m, _)| !m.color.is_empty());
+        let literal = color_rule(tag);
+        colored()
+            .find(|(m, _)| m.tag == tag)
+            .or_else(|| colored().find(|(m, _)| m.tag == literal))
+            .or_else(|| colored().find(|(_, re)| re.as_ref().is_some_and(|re| re.is_match(tag))))
+            .map(|(m, _)| m)
+    }
+
+    fn blurs_tag(&self, tag: &str) -> bool {
+        self.meta.iter().zip(&self.patterns).filter(|(m, _)| m.blur).any(|(m, re)| {
+            m.tag == tag
+                || match re {
+                    Some(re) => re.is_match(tag),
+                    None => !is_pattern(&m.tag) && tag.strip_prefix(&m.tag).is_some_and(|rest| rest.starts_with('/')),
+                }
         })
     }
 
@@ -196,9 +242,19 @@ impl TagStyles {
         }
         html.split("data-tag=\"").skip(1).any(|rest| {
             let tag = crate::content::unescape(rest.split('"').next().unwrap_or_default());
-            self.find(&tag).is_some_and(|m| m.blur)
+            self.blurs_tag(&tag)
         })
     }
+}
+
+/// A calendar day's accessible name: its date and how many memos it holds.
+pub fn day_label(t: &T, count: usize, date: &str, by_updated: bool) -> String {
+    if count == 0 {
+        return date.to_string();
+    }
+    let memos = if count == 1 { t.s("common.memo") } else { t.s("common.memos") }.to_lowercase();
+    let args = [("count", &*count.to_string()), ("memos", &memos), ("date", date)];
+    if by_updated { t.f("memo.count-memos-updated-in-date", &args) } else { t.f("memo.count-memos-in-date", &args) }
 }
 
 /// Everything every page needs.
@@ -585,19 +641,7 @@ pub fn month_view(t: &T, start: Date, created: &[i64], tz: &TimeZone, now: i64, 
                 in_month,
                 day: d.day(),
                 href: href(&key),
-                label: if count == 0 {
-                    key.clone()
-                } else {
-                    t.f(
-                        "memo.count-memos-in-date",
-                        &[
-                            ("count", &count.to_string()),
-                            ("memos", if count == 1 { t.s("common.memo") } else { t.s("common.memos") }),
-                            ("date", &key),
-                        ],
-                    )
-                    .to_lowercase()
-                },
+                label: day_label(t, count, &key, false),
                 today: d == today,
                 selected: picked,
                 fill: match level(count, max) {
@@ -1066,15 +1110,22 @@ mod tests {
         let rule = |tag: &str, color: &str, blur| TagMeta { tag: tag.into(), color: color.into(), blur };
         let known = ["work".to_string(), "work/a".into(), "home".into(), "secret/x".into()];
         let s = TagStyles::new(vec![rule("secret/.*", "", true), rule("work", "#ff0000", false), rule("work/.*", "#00ff00", false)], &known, 7);
-        assert_eq!(s.find("work").map(|m| m.color.as_str()), Some("#ff0000"));
-        assert_eq!(s.find("work/a").map(|m| m.color.as_str()), Some("#00ff00"));
-        assert!(s.find("home").is_none() && s.find("workx").is_none());
+        assert_eq!(s.color("work").map(|m| m.color.as_str()), Some("#ff0000"));
+        assert_eq!(s.color("work/a").map(|m| m.color.as_str()), Some("#00ff00"));
+        assert!(s.color("home").is_none() && s.color("workx").is_none());
         assert!(s.css.contains(r#".mbe-tag[data-tag="work/a"]{--tag-color:#00ff00}"#));
         assert!(!s.css.contains("home"));
         assert!(s.blurs(r#"<span class="mbe-tag" data-tag="secret/x">"#));
         assert!(!s.blurs(r#"<span class="mbe-tag" data-tag="secret">"#));
         assert_eq!(s.version, Some(7));
         assert_eq!(TagStyles::new(vec![rule("work", "#ff0000", false)], &known, 7).version, None);
+
+        let s = TagStyles::new(vec![rule("a/b", "", true), rule("a/.*", "#00ff00", false), rule(&blur_rule("v1.0"), "", true)], &[], 7);
+        assert_eq!(s.color("a/b").map(|m| m.color.as_str()), Some("#00ff00"));
+        assert!(s.blurs_tag("a/b/c") && !s.blurs_tag("a/bc") && s.blurs_tag("v1.0/x") && !s.blurs_tag("v1x0"));
+        for (key, label) in [("work", "#work"), ("work/.*", "work/.*"), (r"v1\.0", "#v1.0"), (r"v1\.0(/.*)?", "#v1.0"), ("x(/.*)?", "x(/.*)?")] {
+            assert_eq!(rule_label(key), label);
+        }
     }
 
     #[test]

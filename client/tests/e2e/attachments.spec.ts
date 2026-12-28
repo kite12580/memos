@@ -45,7 +45,7 @@ test("deletes every unused upload", async ({ page, request }) => {
   const rows = page.locator("[data-unused]");
   await expect(rows.filter({ hasText: "orphan-a.png" })).toBeVisible();
   await expect(rows.filter({ hasText: "orphan-b.txt" })).toContainText("Not linked");
-  await page.getByRole("button", { name: "Delete all unused" }).click();
+  await page.getByRole("button", { name: "Delete unused attachments" }).click();
   await page.locator("[data-action=dialog-ok]").click();
   await expect(page.getByText("No data found.")).toBeVisible();
   await expect(rows).toHaveCount(0);

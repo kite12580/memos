@@ -351,27 +351,30 @@ pub async fn delete_view(app: &Arc<App>, id: &str) -> Response {
     }
 }
 
+/// Changes the color or the blur of a tag, given by name, or of an existing `rule`.
 pub async fn tag_meta(app: &Arc<App>, req: &Request) -> Response {
     let b = body(req);
-    let Some(tag) = b["tag"].as_str().map(|t| t.trim_start_matches('#').to_string()).filter(|t| !t.is_empty()) else {
-        return Response::error(400, "tag is required");
+    let color = b["color"].as_str().map(str::to_string);
+    let blur = b["blur"].as_bool();
+    let named = b["tag"].as_str().map(|t| t.trim().trim_start_matches('#')).filter(|t| !t.is_empty());
+    let rule = match (named, b["rule"].as_str()) {
+        (_, Some(rule)) => rule.to_string(),
+        (Some(tag), _) if blur.is_some() => crate::views::blur_rule(tag),
+        (Some(tag), _) => crate::views::color_rule(tag),
+        _ => return Response::error(400, "tag is required"),
     };
-    if crate::views::is_pattern(&tag) && regex_lite::Regex::new(&tag).is_err() {
-        return Response::error(400, "invalid tag pattern");
+    let hex = |c: &String| c.is_empty() || c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
+    if !color.as_ref().is_none_or(hex) {
+        return Response::error(400, "invalid color");
     }
-    let color = b["color"]
-        .as_str()
-        .filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
-        .unwrap_or("")
-        .to_string();
-    let meta = views::TagMeta {
-        tag,
-        color,
-        blur: b["blur"].as_bool().unwrap_or(false),
-    };
     let res = app
         .db
-        .tx(move |c| views::set_tag_meta(c, &meta))
+        .tx(move |c| {
+            let mut meta = views::tag_meta(c)?.into_iter().find(|m| m.tag == rule).unwrap_or_else(|| views::TagMeta { tag: rule, ..Default::default() });
+            meta.color = color.unwrap_or(meta.color);
+            meta.blur = blur.unwrap_or(meta.blur);
+            views::set_tag_meta(c, &meta)
+        })
         .await;
     match res {
         Ok(()) => {

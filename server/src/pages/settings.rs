@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::db::views::TagMeta;
 use crate::h;
 use crate::http::{Request, Response};
 use crate::views::{Ctx, NavGroup, NavRow, Sidebar};
@@ -17,27 +18,11 @@ const SECTIONS: [(&str, &str); 5] = [
     ("resource-stats", "chart-column"),
 ];
 
-pub struct TagSetting {
-    pub tag: String,
+pub struct TagRule {
+    pub rule: String,
+    pub label: String,
     pub color: String,
-    pub blur: bool,
-    pub count: i64,
-}
-
-impl TagSetting {
-    /// The row the page copies for a rule it adds.
-    pub fn blank() -> TagSetting {
-        TagSetting {
-            tag: String::new(),
-            color: String::new(),
-            blur: false,
-            count: 0,
-        }
-    }
-
-    pub fn swatch(&self) -> &str {
-        if self.color.is_empty() { "#ffffff" } else { &self.color }
-    }
+    pub has_children: bool,
 }
 
 pub struct Stats {
@@ -61,12 +46,25 @@ struct SettingsPage<'a> {
     c: Ctx<'a>,
     sb: Sidebar,
     title: String,
-    tags: Vec<TagSetting>,
-    known: Vec<(String, i64)>,
+    blurred: Vec<TagRule>,
+    colored: Vec<TagRule>,
+    names: Vec<String>,
     stats: Stats,
 }
 
 impl SettingsPage<'_> {
+    fn colors(&self) -> [(&'static str, &'static str); 6] {
+        let t = &self.c.t;
+        [
+            ("#dc5052", t.s("editor.drawing.color-red")),
+            ("#ed9228", t.s("editor.drawing.color-orange")),
+            ("#50a453", t.s("editor.drawing.color-green")),
+            ("#1baba2", t.s("editor.drawing.color-teal")),
+            ("#448bed", t.s("editor.drawing.color-blue")),
+            ("#9461dc", t.s("editor.drawing.color-violet")),
+        ]
+    }
+
     fn languages(&self) -> Vec<(&'static str, &'static str, bool)> {
         crate::i18n::languages().map(|(code, name)| (code, name, self.c.t.is(code))).collect()
     }
@@ -172,39 +170,29 @@ pub async fn settings(app: &Arc<App>, req: &Request) -> Response {
     let app2 = app.clone();
     let data = app
         .db
-        .with(move |conn| Ok((app2.tag_counts(conn)?, counts(conn)?, crate::db::memos::tagged(conn)?)))
+        .with(move |conn| Ok((app2.tag_counts(conn)?, counts(conn)?)))
         .await;
-    let (tag_counts, (memos, attachments, bytes, db), tagged) = match data {
+    let (tag_counts, (memos, attachments, bytes, db)) = match data {
         Ok(d) => d,
         Err(e) => return e.into(),
     };
-    let count_of = |rule: &str| {
-        let pattern = crate::views::is_pattern(rule).then(|| regex_lite::Regex::new(&format!("^(?:{rule})$")).ok()).flatten();
-        match pattern {
-            Some(re) => {
-                let ids: std::collections::HashSet<i64> =
-                    tagged.iter().filter(|(t, _)| t == rule || re.is_match(t)).map(|(_, id)| *id).collect();
-                ids.len() as i64
+    let mut names: Vec<String> = tag_counts.iter().map(|(t, _)| t.clone()).collect();
+    names.sort_unstable_by_key(|t| t.to_lowercase());
+    let rules = |keep: fn(&TagMeta) -> bool| -> Vec<TagRule> {
+        let kept = c.tags.meta.iter().filter(|m| keep(m));
+        kept.map(|m| {
+            let label = crate::views::rule_label(&m.tag);
+            let parent = label.strip_prefix('#').map(|t| format!("{t}/"));
+            TagRule {
+                has_children: parent.is_some_and(|p| names.iter().any(|t| t.starts_with(&p))),
+                rule: m.tag.clone(),
+                color: m.color.clone(),
+                label,
             }
-            None => tag_counts.iter().find(|(t, _)| t == rule).map_or(0, |(_, n)| *n),
-        }
-    };
-    let tags: Vec<TagSetting> = c
-        .tags
-        .meta
-        .iter()
-        .map(|m| TagSetting {
-            count: count_of(&m.tag),
-            tag: m.tag.clone(),
-            color: m.color.clone(),
-            blur: m.blur,
         })
-        .collect();
-    let known = tag_counts
-        .iter()
-        .filter(|(t, _)| !tags.iter().any(|s| s.tag == *t))
-        .cloned()
-        .collect();
+        .collect()
+    };
+    let (blurred, colored) = (rules(|m| m.blur), rules(|m| !m.color.is_empty()));
     let stats = Stats {
         memos,
         attachments,
@@ -216,8 +204,9 @@ pub async fn settings(app: &Arc<App>, req: &Request) -> Response {
     let p = SettingsPage {
         title: c.page_title(c.t.s("common.settings")),
         sb: sidebar(&c),
-        tags,
-        known,
+        blurred,
+        colored,
+        names,
         stats,
         c,
     };

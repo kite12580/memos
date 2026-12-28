@@ -76,8 +76,6 @@ pub struct Calendar {
     pub current: String,
     pub weekdays: [&'static str; 7],
     pub days: Vec<Day>,
-    /// The "no memos" sentence around the month's name, when the month is empty.
-    pub empty: Option<(String, String)>,
 }
 
 pub struct MonthLink {
@@ -214,22 +212,6 @@ fn summarize(c: &Ctx, memos: &[DayMemo]) -> BTreeMap<String, Summary> {
     out
 }
 
-fn day_label(c: &Ctx, count: usize, date: &str) -> String {
-    if count == 0 {
-        return date.to_string();
-    }
-    let t = &c.t;
-    let count = count.to_string();
-    let memos = if count == "1" { t.s("common.memo") } else { t.s("common.memos") };
-    let args = [("count", count.as_str()), ("memos", memos), ("date", date)];
-    let s = if c.prefs.by_updated {
-        t.f("memo.count-memos-updated-in-date", &args)
-    } else {
-        t.f("memo.count-memos-in-date", &args)
-    };
-    s.to_lowercase()
-}
-
 fn build(c: &Ctx, start: Date, memos: &[DayMemo], open: Option<&str>, qs: &str) -> Calendar {
     let t = &c.t;
     let summaries = summarize(c, memos);
@@ -281,7 +263,7 @@ fn build(c: &Ctx, start: Date, memos: &[DayMemo], open: Option<&str>, qs: &str) 
             };
             Day {
                 href: format!("{}/calendar/{date}{qs}", c.base),
-                label: day_label(c, count, &date),
+                label: v::day_label(t, count, &date, c.prefs.by_updated),
                 focus: date == focus,
                 numeral: if open && !today { OPEN_BADGE } else { numeral_base },
                 numeral_base,
@@ -298,11 +280,6 @@ fn build(c: &Ctx, start: Date, memos: &[DayMemo], open: Option<&str>, qs: &str) 
             }
         })
         .collect();
-    let empty = summaries.is_empty().then(|| {
-        let s = t.s("calendar.no-memos-in-month");
-        let (a, b) = s.split_once("{{month}}").unwrap_or((s, ""));
-        (a.to_string(), b.to_string())
-    });
     let cal_href = |d: Date| format!("{}/calendar/{}{qs}", c.base, month_key(d));
     Calendar {
         qs: qs.to_string(),
@@ -328,7 +305,6 @@ fn build(c: &Ctx, start: Date, memos: &[DayMemo], open: Option<&str>, qs: &str) 
         key,
         current,
         days,
-        empty,
     }
 }
 

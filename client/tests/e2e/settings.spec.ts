@@ -37,7 +37,7 @@ test("changes theme, language and display preferences", async ({ page }) => {
 test("sets the account's nickname and avatar, and the server's name and icon", async ({ page, request }) => {
   await page.goto("/settings");
   await page.locator("[data-edit-account]").click();
-  const account = page.getByRole("dialog", { name: "Update Information" });
+  const account = page.getByRole("dialog", { name: "Update information" });
   await account.locator("input[type=file]").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png([20, 120, 220]) });
   await expect(account.locator("label img")).toHaveAttribute("src", /^data:image\/png;base64,/);
   await account.locator("#nickname").fill("Sam");
@@ -57,7 +57,7 @@ test("sets the account's nickname and avatar, and the server's name and icon", a
 
   await page.goto("/settings#system");
   await page.locator("[data-edit-profile]").click();
-  const server = page.getByRole("dialog", { name: "Customize Server" });
+  const server = page.getByRole("dialog", { name: "Customize instance" });
   await server.locator("#server-name").fill("");
   await server.getByRole("button", { name: "Save" }).click();
   await expect(server).toContainText("Title cannot be empty.");
@@ -71,44 +71,52 @@ test("sets the account's nickname and avatar, and the server's name and icon", a
 
   await page.locator("[data-edit-profile]").click();
   await page.getByRole("button", { name: "Restore" }).click();
-  await page.getByRole("dialog", { name: "Customize Server" }).getByRole("button", { name: "Save" }).click();
+  await page.getByRole("dialog", { name: "Customize instance" }).getByRole("button", { name: "Save" }).click();
   await expect(page.locator("#sidebar [data-popup=brand]")).toContainText("Memos");
   await expect(page.locator("#sidebar [data-popup=brand] .memos-mark")).toBeVisible();
 });
 
-test("tag rules color tags and blur their memos", async ({ page, request }) => {
+test("tag rules color tags and blur their memos and those of child tags", async ({ page, request }) => {
   const uid = await memo(request, "Secret stuff #hush/deep and #paint");
   await page.goto("/settings#tags");
-  await page.locator("[data-new-tag]").fill("hush/(");
-  await page.locator("[data-add]").click();
-  await expect(page.locator("[data-new-field] .mu-field-error")).toHaveText("Invalid or unsafe regex pattern.");
-  await page.locator("[data-new-tag]").fill("hush/.*");
-  await page.locator("[data-new-blur]").click();
-  await page.locator("[data-add]").click();
-  await page.locator("[data-new-tag]").fill("paint");
-  await page.locator("[data-new-color]").evaluate((el: HTMLInputElement) => {
-    el.value = "#16a34a";
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await page.locator("[data-add]").click();
-  await expect(page.locator("[data-rule]")).toHaveCount(2);
-  const reloaded = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/settings");
-  await page.locator("[data-save-tags]").click();
-  await reloaded;
-  await expect(page.locator("[data-rule=paint] [data-rule-clear]")).toHaveText("#16a34a");
+  const section = page.locator("[data-section=tags]");
+  const dialog = page.getByRole("dialog");
+  await section.locator("[data-add-rule=blur]").click();
+  const name = dialog.getByRole("combobox", { name: "Tag name" });
+  await name.fill("hush");
+  await expect(page.getByRole("option", { name: "#hush/deep" })).toBeVisible();
+  await name.press("Enter");
+  await expect(section.locator("[data-blur-rule=hush]")).toContainText("Includes child tags");
+
+  await section.locator("[data-add-rule=blur]").click();
+  await name.fill("hush/deep");
+  await expect(dialog).toContainText("Already blurred by #hush");
+  await expect(dialog.getByRole("button", { name: "Add tag" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await section.locator("[data-add-rule=color]").click();
+  await name.fill("pai");
+  await page.getByRole("option", { name: "#paint" }).click();
+  await expect(name).toHaveValue("paint");
+  await expect(dialog.getByRole("button", { name: "Add tag" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Green" }).click();
+  await dialog.getByRole("button", { name: "Add tag" }).click();
+  await expect(section.locator("[data-color-rule=paint]")).toHaveAttribute("data-color", "#50a453");
 
   await page.goto(`/memos/${uid}`);
   const card = page.locator(`article#m-${uid}`);
-  const paint = card.locator('.mbe-tag[data-tag="paint"]');
-  await expect(paint).toHaveCSS("background-color", /0\.18\)$/);
+  await expect(card.locator('.mbe-tag[data-tag="paint"]')).toHaveCSS("background-color", /0\.18\)$/);
   await expect(card.locator("[data-slot=memo-body] > div").first()).toHaveClass(/blur-lg/);
-  await card.getByRole("button", { name: "Click to show sensitive content" }).click();
+  await card.getByRole("button", { name: "Show content" }).click();
   await expect(card.locator("[data-slot=memo-body] > div").first()).not.toHaveClass(/blur-lg/);
 
   await page.goto("/settings#tags");
-  await expect(page.locator('[data-rule="hush/.*"]')).toContainText("1 memo");
-  await page.locator('[data-rule="hush/.*"] [data-rule-delete]').click();
-  await page.locator("[data-rule=paint] [data-rule-delete]").click();
-  await page.locator("[data-save-tags]").click();
-  await expect(page.getByText("No tag metadata configured.")).toBeVisible();
+  await section.locator("[data-edit-color]").click();
+  await dialog.getByRole("button", { name: "Default" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(section.locator("[data-color-rule]")).toHaveCount(0);
+  await section.locator("[data-rule-menu]").click();
+  await page.getByRole("menuitem", { name: "Remove blur" }).click();
+  await expect(section.locator("[data-blur-rule]")).toHaveCount(0);
 });

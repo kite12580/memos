@@ -28,9 +28,6 @@
 {%- endfor %}
 </div>
 </div>
-{%- if let Some((before, after)) = cal.empty %}
-<p class="mt-2 shrink-0 text-center mu-caption text-mu-text-secondary max-md:hidden">{{ before }}<time data-fmt="month" datetime="{{ cal.key }}">{{ cal.title }}</time>{{ after }}</p>
-{%- endif %}
 </section>
 </div>
 {%- if let Some(panel) = panel %}

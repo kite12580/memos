@@ -50,7 +50,7 @@
 </div>
 {%- if m.clamp %}<button type="button" aria-expanded="false" data-action="clamp" class="mu-button mu-button-ghost mu-base mu-s-sm mu-focus"><span class="mu-button-label">{{ c.t.s("memo.show-more") }}</span>{{ h::icon("chevron-down", "") }}</button>{% endif %}
 </div>
-{%- if m.blurred %}<div class="absolute inset-0 z-10 flex items-center justify-center"><button type="button" data-action="unblur" class="mu-button mu-button-neutral mu-base mu-s-sm mu-focus">{{ h::icon("eye", "") }}<span class="mu-button-label">{{ c.t.s("memo.click-to-show-sensitive-content") }}</span></button></div>{% endif %}
+{%- if m.blurred %}<div class="absolute inset-0 z-10 flex items-center justify-center"><button type="button" data-action="unblur" class="mu-button mu-button-neutral mu-base mu-s-sm mu-focus">{{ h::icon("eye", "") }}<span class="mu-button-label">{{ c.t.s("memo.show-content") }}</span></button></div>{% endif %}
 </div>
 {%- if !m.reactions.is_empty() %}
 <div class="flex w-full flex-row flex-wrap items-center justify-start gap-1 select-none">
