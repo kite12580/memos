@@ -1,7 +1,8 @@
 # AGENTS.md
 
 memos-lite: a single-user clone of memos' UI. The `lite` branch shares nothing with the
-memos branches in this repository; never merge between them.
+memos branches in this repository; never merge between them. `UPSTREAM.md` records the last
+memos commit checked and how to sync from there.
 
 ## Layout
 
@@ -26,6 +27,9 @@ memos branches in this repository; never merge between them.
   (`client/src/editor/render.ts`). The server only sanitizes it (`content::sanitize`) and
   reads facts back out of it (`content::derive`). Memos created through the API get
   `content::fallback_html` until a browser renders them again.
+- No backward compatibility unless memos has it for the same change: no backfills of stored data, fallbacks for old
+  formats or aliases for old names. A schema change still appends the `CREATE` or `ALTER` that lets an existing
+  database open. Call out every breaking change in the commit message and in the summary to the user.
 - Match memos' DOM and class strings exactly; copy them from memos' source or a captured
   page rather than writing new styles. Tailwind scans `server/templates`, `server/src` and
   `client/src`, so class names must appear there literally.
