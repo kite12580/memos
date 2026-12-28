@@ -3,7 +3,7 @@
 
 import { Editor, fileHandler, matchToken, type Position, scanTags, suggestion } from "@usememos/editor";
 import { emoji } from "@usememos/editor/emoji";
-import { $, $$, fromHTML, post, request } from "../lib/dom";
+import { $, $$, adoptStyles, fromHTML, post, request } from "../lib/dom";
 import { icon } from "../lib/icon";
 import { closeAll, closeLayer, openDialog, openPopup } from "../lib/popup";
 import { formatTimes } from "../lib/time";
@@ -23,9 +23,7 @@ import { insertLocalImages, splitInline } from "./inline";
 declare const RENDER_VERSION: string;
 declare const EDITOR_CSS: string;
 
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(EDITOR_CSS);
-document.adoptedStyleSheets.push(sheet);
+adoptStyles(EDITOR_CSS);
 
 interface Saved {
   content: string;

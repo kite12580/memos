@@ -1,6 +1,10 @@
-import { $, strings } from "./dom";
+import { $, adoptStyles, strings } from "./dom";
 import { enter } from "./popup";
 import { icon } from "./icon";
+
+declare const TOAST_CSS: string;
+
+adoptStyles(TOAST_CSS);
 
 const LIMIT = 3;
 const TIMEOUT = 5000;

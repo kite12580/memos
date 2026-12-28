@@ -7,7 +7,7 @@ mod settings;
 mod views;
 
 pub use attachments::{attachment_details, attachments, attachments_fragment};
-pub use calendar::{calendar, day_fragment};
+pub use calendar::{calendar, day_fragment, year_fragment};
 pub use extras::extras;
 pub use settings::settings;
 pub use views::views;

@@ -1,9 +1,9 @@
 // The calendar page: fits each day's preview to the cell size as memos'
-// layoutForCellSize does, the month picker, arrow-key moves between days, the
+// layoutForCellSize does, the year of months to pick from, arrow-key moves between days, the
 // open day's panel beside the grid, and on phones the chosen day's memos under it.
 
 import { initClamps } from "../lib/cards";
-import { $, $$, base, fromHTML, fromTemplate, go, request } from "../lib/dom";
+import { $, $$, base, fromHTML, go, request } from "../lib/dom";
 import { closeAll, enter, isOpenFor, openPopup } from "../lib/popup";
 import { formatTimes } from "../lib/time";
 import { toastError } from "../lib/toast";
@@ -28,26 +28,44 @@ export default function init(signal: AbortSignal) {
     const slim = !compact && width < PREVIEW_MIN_CELL_WIDTH;
     const available = Math.max(0, height - HEADER_HEIGHT);
     const showImages = !compact && available >= IMAGE_SIZE;
+    const rows = compact ? 0 : Math.floor(available / LINE_HEIGHT);
+    const rowsWithImages = showImages ? Math.max(0, Math.floor((available - IMAGE_SIZE - IMAGE_GAP) / LINE_HEIGHT)) : 0;
     return {
-      textLines: compact ? 0 : Math.min(slim ? 2 : 3, Math.floor(available / LINE_HEIGHT)),
-      textLinesWithImages: showImages ? Math.min(slim ? 1 : 2, Math.floor((available - IMAGE_SIZE - IMAGE_GAP) / LINE_HEIGHT)) : 0,
+      rows,
+      rowsWithImages,
+      textLines: Math.min(slim ? 2 : 3, rows),
+      textLinesWithImages: Math.min(slim ? 1 : 2, rowsWithImages),
       imageCount: !showImages ? 0 : slim ? 1 : Math.min(3, Math.max(1, Math.floor((width - HORIZONTAL_PADDING + IMAGE_GAP) / (IMAGE_SIZE + IMAGE_GAP)))),
       slim,
       mark: compact || (!showImages && available < LINE_HEIGHT),
     };
   }
 
+  /** One line per memo; when they do not all fit, or a blurred tag hides some, the last line counts the rest. */
+  function planRows(excerpts: number, hidden: number, lines: number) {
+    if (lines <= 0 || excerpts === 0) return { shown: 0, more: 0 };
+    if (excerpts + (hidden > 0 ? 1 : 0) <= lines) return { shown: excerpts, more: hidden };
+    if (lines === 1) return { shown: 1, more: 0 };
+    return { shown: lines - 1, more: excerpts - (lines - 1) + hidden };
+  }
+
+  const dayName = new Intl.DateTimeFormat(document.documentElement.lang || "en", { weekday: "long", month: "long", day: "numeric" });
   let last = "";
 
   function fit() {
-    const rows = Math.ceil(cells.children.length / 7);
+    const weeks = Math.ceil(cells.children.length / 7);
     const md = matchMedia("(min-width: 48rem)").matches;
-    const l = layoutFor(cells.clientWidth / 7, md ? cells.clientHeight / rows : 0);
+    const l = layoutFor(cells.clientWidth / 7, md ? cells.clientHeight / weeks : 0);
     const key = JSON.stringify(l);
     if (key === last) return;
     last = key;
+    cells.parentElement!.toggleAttribute("data-slim", l.slim);
     for (const cell of cells.children as HTMLCollectionOf<HTMLElement>) {
+      const date = cell.dataset.calendarDate!;
+      cell.setAttribute("aria-label", cell.getAttribute("aria-label")!.replace(date, dayName.format(new Date(`${date}T00:00:00`))));
       cell.classList.toggle("sm:px-2", l.slim);
+      cell.classList.toggle("py-2", !l.mark);
+      cell.classList.toggle("py-1.5", l.mark);
       const mark = $("[data-mark]", cell);
       if (mark) {
         mark.classList.remove("md:hidden");
@@ -61,13 +79,25 @@ export default function init(signal: AbortSignal) {
       const strip = images[0]?.parentElement;
       const showImages = l.imageCount > 0 && images.length > 0;
       if (strip) strip.hidden = !showImages;
-      const lines = showImages ? l.textLinesWithImages : l.textLines;
-      const excerpt = $("[data-excerpt]", preview);
-      if (excerpt) {
-        excerpt.hidden = lines <= 0;
-        excerpt.style.setProperty("-webkit-line-clamp", String(lines));
+      const list = $("[data-rows]", preview);
+      let shown = 0;
+      if (list) {
+        const rows = $$("[data-row]", list);
+        const lone = $("[data-lone]", list);
+        const lines = showImages ? l.textLinesWithImages : l.textLines;
+        const plan = lone
+          ? { shown: lines > 0 ? 1 : 0, more: 0 }
+          : planRows(Number(list.dataset.rows), Number(list.dataset.hidden), showImages ? l.rowsWithImages : l.rows);
+        shown = Math.min(plan.shown, rows.length);
+        const more = plan.more + plan.shown - shown;
+        rows.forEach((row, i) => (row.hidden = i >= shown));
+        lone?.style.setProperty("-webkit-line-clamp", String(lines));
+        const rest = $("[data-more-memos]", list)!;
+        rest.hidden = more === 0;
+        rest.textContent = root.dataset.more!.replace("{{count}}", String(more));
+        list.hidden = shown === 0;
       }
-      preview.hidden = !showImages && (!excerpt || lines <= 0);
+      preview.hidden = !showImages && shown === 0;
     }
   }
 
@@ -75,41 +105,52 @@ export default function init(signal: AbortSignal) {
   resized.observe(cells);
   signal.addEventListener("abort", () => resized.disconnect());
 
-  const monthNames = Array.from({ length: 12 }, (_, i) =>
-    new Date(2000, i, 1).toLocaleString(document.documentElement.lang || "en", { month: "short" }),
-  );
+  const monthName = new Intl.DateTimeFormat(document.documentElement.lang || "en", { month: "long", year: "numeric" });
 
-  function openPicker(trigger: HTMLElement) {
-    const popup = fromTemplate("tpl-month-picker")?.firstElementChild as HTMLElement | null;
-    if (!popup) return;
-    let year = Number(root.dataset.month!.slice(0, 4));
-    const label = $("[data-year-label]", popup)!;
-    const links = $$<HTMLAnchorElement>("a", popup);
-    const dot = links.flatMap((a) => $$("span", a))[0];
-    const render = () => {
-      label.textContent = String(year);
-      links.forEach((a, i) => {
-        const key = `${year}-${String(i + 1).padStart(2, "0")}`;
-        a.href = `${base}/calendar/${key}${qs}`;
-        a.textContent = monthNames[i];
-        if (key === root.dataset.month) a.setAttribute("aria-current", "page");
-        else a.removeAttribute("aria-current");
-        if (dot && key === root.dataset.current) a.append(dot);
-      });
-      if (dot && !links.some((a) => a.contains(dot))) dot.remove();
+  async function openPicker(trigger: HTMLElement) {
+    const popup = document.createElement("div");
+    popup.setAttribute("role", "dialog");
+    popup.setAttribute("aria-label", root.dataset.pick!);
+    popup.className = "mu-popover-popup mu-popup mu-popup-motion mu-base mu-s-md w-[30rem] max-w-[calc(100vw-1.5rem)] max-h-(--available-height) overflow-auto overscroll-contain p-0";
+    let wanted = "";
+    const show = async (year: string) => {
+      wanted = year;
+      const html = await (await request(`/f/calendar-year?y=${year}&shown=${root.dataset.month}${qs.replace("?", "&")}`)).text();
+      if (wanted !== year) return false;
+      const focused = $("[data-go-year]:focus", popup)?.getAttribute("aria-label");
+      popup.replaceChildren(fromHTML(html));
+      formatTimes(popup);
+      for (const month of $$("[data-month]", popup)) {
+        const key = month.dataset.month!;
+        month.setAttribute("aria-label", month.getAttribute("aria-label")!.replace(key, monthName.format(new Date(`${key}-01T00:00:00`))));
+      }
+      if (focused) $$("[data-go-year]", popup).find((b) => b.getAttribute("aria-label") === focused)?.focus();
+      return true;
     };
     popup.addEventListener("click", (e) => {
-      const step = (e.target as HTMLElement).closest<HTMLElement>("[data-year]");
-      if (!step) return;
-      year += Number(step.dataset.year);
-      render();
+      const year = (e.target as HTMLElement).closest<HTMLElement>("[data-go-year]")?.dataset.goYear;
+      if (year) show(year).catch(toastError);
     });
-    render();
-    openPopup(trigger, popup, "bottom", "start");
+    popup.addEventListener("keydown", (e) => {
+      const links = $$<HTMLElement>("[data-month]", popup);
+      const at = links.indexOf(e.target as HTMLElement);
+      if (at < 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const step = document.documentElement.dir === "rtl" ? -1 : 1;
+      const columns = getComputedStyle(links[0].parentElement!).gridTemplateColumns.split(" ").length;
+      const next = { ArrowRight: at + step, ArrowLeft: at - step, ArrowUp: at - columns, ArrowDown: at + columns, Home: 0, End: links.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      links[next]?.focus();
+    });
+    try {
+      if (await show(root.dataset.month!.slice(0, 4))) openPopup(trigger, popup, "bottom", "start");
+    } catch (e) {
+      toastError(e);
+    }
   }
 
   const trigger = $("[data-month-picker]", root)!;
-  trigger.addEventListener("click", () => (isOpenFor(trigger) ? closeAll() : openPicker(trigger)));
+  trigger.addEventListener("click", () => (isOpenFor(trigger) ? closeAll() : void openPicker(trigger)));
 
   const KEY_DELTAS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
@@ -137,6 +178,10 @@ export default function init(signal: AbortSignal) {
   const lang = document.documentElement.lang || "en";
 
   function select(cell: HTMLElement | null) {
+    const today = $("[data-today]", root)!;
+    const pressed = cell?.dataset.calendarDate === root.dataset.today;
+    today.setAttribute("aria-pressed", String(pressed));
+    today.toggleAttribute("data-pressed", pressed);
     for (const day of cells.children as HTMLCollectionOf<HTMLElement>) {
       const open = day === cell;
       const numeral = $("[data-numeral]", day)!;
@@ -246,9 +291,10 @@ export default function init(signal: AbortSignal) {
 
   $("[data-today]", root)?.addEventListener("click", (e) => {
     const today = cellFor(root.dataset.today!);
-    if (!today || phone.matches || root.dataset.month !== root.dataset.current) return;
+    if (!today || root.dataset.month !== root.dataset.current) return;
     e.preventDefault();
-    if (panel()?.dataset.dayPanel === root.dataset.today) closePanel(true);
+    if (phone.matches) void showDay(today);
+    else if (panel()?.dataset.dayPanel === root.dataset.today) closePanel(true);
     else void openPanel(root.dataset.today!, true);
   });
 

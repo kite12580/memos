@@ -1,4 +1,4 @@
-import { $, fromHTML, request } from "./lib/dom";
+import { $, adoptStyles, fromHTML, request } from "./lib/dom";
 import { icon } from "./lib/icon";
 import { closeLayer, openDialog } from "./lib/popup";
 import { isFullThumb } from "./lib/thumbs";
@@ -7,9 +7,7 @@ import { ready, t } from "./editor/strings";
 
 declare const PREVIEW_CSS: string;
 
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(PREVIEW_CSS);
-document.adoptedStyleSheets.push(sheet);
+adoptStyles(PREVIEW_CSS);
 
 interface Item {
   uid: string;

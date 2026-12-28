@@ -70,6 +70,8 @@ const editorCss = (
   await esbuild.transform([...editorRules.filter((r) => !isText(r)), readFileSync(join(root, "src/styles/editor.css"), "utf8")].join("\n"), { loader: "css", minify: true })
 ).code;
 
+const toastCss = (await esbuild.transform(pruneUiStyles(), { loader: "css", minify: true })).code;
+
 const result = await esbuild.build({
   absWorkingDir: root,
   entryPoints: { boot: "src/boot.ts" },
@@ -84,7 +86,7 @@ const result = await esbuild.build({
   chunkNames: "c-[hash]",
   assetNames: "a-[hash]",
   loader: { ".css": "empty", ".wasm": "file" },
-  define: { RENDER_VERSION: JSON.stringify(renderVersion), PREVIEW_CSS: JSON.stringify(previewCss), EDITOR_CSS: JSON.stringify(editorCss) },
+  define: { RENDER_VERSION: JSON.stringify(renderVersion), PREVIEW_CSS: JSON.stringify(previewCss), EDITOR_CSS: JSON.stringify(editorCss), TOAST_CSS: JSON.stringify(toastCss) },
   metafile: true,
   logLevel: "warning",
 });
@@ -96,6 +98,7 @@ const preload = bootOutput.imports.filter((i) => i.kind === "import-statement").
 
 // The UI package ships every component's styles. Rules whose selectors only name `mu-` classes no
 // source mentions are dropped; a class built at runtime (`mu-toast-${type}`) keeps its whole prefix.
+// Returns the toast rules apart: they load with the first toast.
 function pruneUiStyles() {
   const css = readFileSync(join(root, "node_modules/@usememos/ui/dist/styles.css"), "utf8");
   const sources = [
@@ -129,8 +132,9 @@ function pruneUiStyles() {
     });
     return possible && (own.match(/\.mu-[a-z0-9-]+/g) ?? []).every((c) => known(c.slice(1)));
   };
-  const keptSelectors = (sel) => topLevel(sel).filter(canMatch).join(",");
-  let i = 0;
+  let i;
+  let toasts;
+  const keptSelectors = (sel) => topLevel(sel).filter((one) => one.includes(".mu-toast") === toasts && canMatch(one)).join(",");
   const block = (depth) => {
     let text = "";
     while (i < css.length) {
@@ -149,7 +153,7 @@ function pruneUiStyles() {
       }
       const semi = css.indexOf(";", i);
       if (css[i] === "@" && semi !== -1 && semi < open) {
-        text += css.slice(i, semi + 1);
+        if (!toasts) text += css.slice(i, semi + 1);
         i = semi + 1;
         continue;
       }
@@ -162,7 +166,7 @@ function pruneUiStyles() {
         const end = css.indexOf("}", i);
         const inner = head.startsWith("@keyframes") ? block(depth + 1) : css.slice(i, end);
         if (!head.startsWith("@keyframes")) i = end + 1;
-        text += `${head}{${inner}}`;
+        if (!toasts) text += `${head}{${inner}}`;
       } else {
         const start = i;
         for (let depth = 1; depth; i++) depth += css[i] === "{" ? 1 : css[i] === "}" ? -1 : 0;
@@ -173,11 +177,15 @@ function pruneUiStyles() {
     }
     return text;
   };
-  const out = block(0);
+  const pick = (which) => {
+    i = 0;
+    toasts = which;
+    return block(0);
+  };
   mkdirSync(join(root, ".build"), { recursive: true });
-  writeFileSync(join(root, ".build/ui-styles.css"), out);
+  writeFileSync(join(root, ".build/ui-styles.css"), pick(false));
+  return pick(true);
 }
-pruneUiStyles();
 
 execFileSync(join(root, "node_modules/.bin/tailwindcss"), ["-i", "src/styles/app.css", "-o", "dist/app.css", "--minify"], {
   cwd: root,

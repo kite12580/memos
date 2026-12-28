@@ -21,6 +21,7 @@ export function relative(date: Date, now = Date.now()): string {
 
 const formats: Record<string, Intl.DateTimeFormat> = {
   month: new Intl.DateTimeFormat(lang, { month: "long", year: "numeric" }),
+  "month-name": new Intl.DateTimeFormat(lang, { month: "long" }),
   short: new Intl.DateTimeFormat(lang, { month: "short", day: "numeric" }),
   date: new Intl.DateTimeFormat(lang, { month: "short", day: "numeric", year: "numeric" }),
   "month-short": new Intl.DateTimeFormat(lang, { month: "short", year: "numeric" }),

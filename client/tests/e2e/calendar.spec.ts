@@ -3,14 +3,14 @@ import { auth, memo, png, thisMonth, today, upload } from "./pages-helpers";
 
 test.use({ timezoneId: "UTC" });
 
-test("shows the month with each day's excerpt and photo, and opens a day's memos", async ({ page, request }) => {
+test("shows the month with a row for each of a day's memos and a photo, and opens them", async ({ page, request }) => {
   const photo = await upload(request, "cal.png", "image/png", png([200, 40, 40]));
   const dawn = Math.floor(Date.parse(`${today()}T00:00:01Z`) / 1000);
   await memo(request, "Calendar excerpt line\nsecond line #cal", { attachments: [photo], createdTs: dawn });
   await page.goto("/calendar");
   const cell = page.locator(`[data-calendar-date="${today()}"]`);
   await expect(cell).toHaveAttribute("aria-label", /· \d+ memos?$/);
-  await expect(cell.locator("[data-excerpt]")).toContainText("Calendar excerpt line");
+  await expect(cell.locator("[data-row]").first()).toContainText("Calendar excerpt line");
   await expect(cell.locator("[data-preview] img").first()).toHaveAttribute("src", new RegExp(photo));
   await expect(cell).toHaveClass(/bg-mu-primary\//);
   await page.evaluate(() => ((window as unknown as { stay: boolean }).stay = true));
@@ -50,14 +50,31 @@ test("moves between months and picks one from the month picker", async ({ page }
   await page.locator("[data-month-picker]").click();
   const picker = page.getByRole("dialog", { name: "Select month" });
   await expect(picker.locator("a")).toHaveCount(12);
+  await expect(picker.locator("[aria-current]")).toHaveAttribute("data-month", next);
   await picker.getByRole("button", { name: "Previous year" }).click();
   const year = Number(next.slice(0, 4)) - 1;
-  await expect(picker.locator("[data-year-label]")).toHaveText(String(year));
-  await picker.locator("a").first().click();
+  await expect(picker.locator("h2")).toHaveText(String(year));
+  await expect(picker.getByRole("button", { name: "Previous year" })).toBeFocused();
+  await picker.getByRole("link", { name: `January ${year}` }).click();
   await expect(page).toHaveURL(new RegExp(`/calendar/${year}-01$`));
   await expect(page.locator("[data-page=calendar] h1")).toHaveText(`January ${year}`);
+  await page.goto("/calendar/2019");
+  await expect(page).toHaveURL(/\/calendar\/2019-01$/);
   await page.goto("/calendar/not-a-month");
   await expect(page).toHaveURL(/\/calendar$/);
+});
+
+test("counts the memos a day has no room for", async ({ page, request }) => {
+  const at = Math.floor(Date.parse("2020-03-10T12:00:00Z") / 1000);
+  for (let i = 1; i <= 9; i++) await memo(request, `Crowded ${i}\nsecond line`, { createdTs: at + i });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/calendar/2020-03");
+  const cell = page.locator('[data-calendar-date="2020-03-10"]');
+  const rows = cell.locator("[data-row]:visible");
+  await expect(rows.first()).toHaveText("Crowded 1");
+  await expect(cell.locator("[data-more-memos]")).toHaveText(`+${9 - (await rows.count())} more`);
+  await page.locator("[data-month-picker]").click();
+  await expect(page.getByRole("link", { name: "March 2020 · 9 memos" })).toBeVisible();
 });
 
 test("lists a day's memos under the grid on phones", async ({ page, request }) => {
@@ -86,7 +103,7 @@ test("a sidebar tag narrows the month and its days", async ({ page, request }) =
   await page.goto("/calendar");
   await page.locator("#sidebar").getByRole("button", { name: /^#calnarrow,/ }).click();
   await expect(page).toHaveURL(new RegExp(`/calendar/${thisMonth()}\\?q=%23calnarrow$`));
-  await expect(page.locator(`[data-calendar-date="${today()}"]`)).toHaveAttribute("aria-label", `${today()} · 1 memo`);
+  await expect(page.locator(`[data-calendar-date="${today()}"]`)).toHaveAttribute("aria-label", /^\w+day, \w+ \d+ · 1 memo$/);
   await page.locator(`[data-calendar-date="${today()}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/calendar/${today()}\\?q=%23calnarrow$`));
   await expect(page.locator(`[data-day-panel="${today()}"] article`)).toHaveCount(1);

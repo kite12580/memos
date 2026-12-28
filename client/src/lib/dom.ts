@@ -60,3 +60,10 @@ export const post = (path: string, json: unknown = {}) => request(path, { json }
 
 export const idle = (fn: () => void) =>
   "requestIdleCallback" in window ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 200);
+
+/** Styles that load with the script that needs them. */
+export function adoptStyles(css: string) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  document.adoptedStyleSheets.push(sheet);
+}
