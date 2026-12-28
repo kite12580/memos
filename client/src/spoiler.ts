@@ -1,7 +1,10 @@
-// memos' SpoilerOverlay: drifting particles over a blurred memo's words and pictures.
+// memos' SpoilerOverlay: drifting particles over a blurred memo's words and pictures. Unlike in memos,
+// the cards on screen share one animated texture.
 
 const GALLERY = '[data-slot="attachment-gallery"]';
 const MEDIA = `${GALLERY} > *, [data-memo-content] :is(img, video, iframe, canvas)`;
+
+const FRAME_MS = 32;
 
 // Measure rendered runs, including wraps and inline formatting, without changing the editor DOM.
 function measure(content: HTMLElement, bounds: DOMRect) {
@@ -61,7 +64,9 @@ function createTexture(media: boolean, color: string) {
     });
   }
 
-  return (ctx: CanvasRenderingContext2D, path: Path2D, seconds: number) => {
+  let drawn = -Infinity;
+  let pattern: CanvasPattern | null = null;
+  const draw = (seconds: number) => {
     brush.clearRect(0, 0, width, height);
     for (const p of particles) {
       const angle = seconds * p.speed + p.phase;
@@ -72,13 +77,27 @@ function createTexture(media: boolean, color: string) {
       brush.arc(x, y, p.radius, 0, Math.PI * 2);
       brush.fill();
     }
-    const pattern = ctx.createPattern(tile, "repeat");
+    pattern = brush.createPattern(tile, "repeat");
+  };
+
+  return (ctx: CanvasRenderingContext2D, path: Path2D, placement: DOMMatrix, now: number) => {
+    if (now - drawn >= FRAME_MS) {
+      drawn = now;
+      draw(now / 1000);
+    }
     if (!pattern) return;
-    // A slight rotation keeps the repeated texture from lining up with rows of text.
-    pattern.setTransform(new DOMMatrix().rotate(17).scale(0.5));
+    pattern.setTransform(placement);
     ctx.fillStyle = pattern;
     ctx.fill(path);
   };
+}
+
+const textures = new Map<string, ReturnType<typeof createTexture>>();
+
+function textureFor(media: boolean, color: string) {
+  const key = `${media} ${color}`;
+  if (!textures.has(key)) textures.set(key, createTexture(media, color));
+  return textures.get(key);
 }
 
 /** Paints `canvas` over the memo it covers for as long as it is on the page. */
@@ -94,6 +113,9 @@ export function animate(canvas: HTMLCanvasElement) {
   const initial = (canvas.closest("[data-card]") ?? canvas).getBoundingClientRect();
   let visible = initial.top < window.innerHeight && initial.bottom > 0;
   let frame = 0;
+  // A slight rotation keeps the repeated texture from lining up with rows of text, and the offset
+  // keeps cards from showing the same specks.
+  const placement = new DOMMatrix().translate(Math.random() * 192, Math.random() * 192).rotate(17).scale(0.5);
 
   const refresh = () => {
     cancelAnimationFrame(frame);
@@ -111,8 +133,8 @@ export function animate(canvas: HTMLCanvasElement) {
     canvas.height = Math.round(bounds.height * ratio);
     ctx.scale(ratio, ratio);
     const { text, media } = measure(content, bounds);
-    const ink = text && createTexture(false, getComputedStyle(canvas).color);
-    const snow = media && createTexture(true, "white");
+    const ink = text && textureFor(false, getComputedStyle(canvas).color);
+    const snow = media && textureFor(true, "white");
     if (!ink && !snow) {
       delete canvas.dataset.ready;
       return;
@@ -121,11 +143,11 @@ export function animate(canvas: HTMLCanvasElement) {
     let last = -Infinity;
     const paint = (now: number) => {
       if (!canvas.isConnected) return stop.abort();
-      if (now - last >= 32) {
+      if (now - last >= FRAME_MS) {
         last = now;
         ctx.clearRect(0, 0, bounds.width, bounds.height);
-        if (ink && text) ink(ctx, text, now / 1000);
-        if (snow && media) snow(ctx, media, now / 1000);
+        if (ink && text) ink(ctx, text, placement, now);
+        if (snow && media) snow(ctx, media, placement, now);
       }
       if (!reduced.matches) frame = requestAnimationFrame(paint);
     };

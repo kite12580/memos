@@ -205,3 +205,26 @@ test("a day filter names its day in the reader's language", async ({ page }) => 
   await page.goto("/?q=on:2026-08-07");
   await expect(page.locator('main time[datetime="2026-08-07"]')).toHaveText("Aug 7, 2026");
 });
+
+test("blurred cards on screen share one animated texture", async ({ page, request }) => {
+  const rule = (blur: boolean) => request.post("/tags", { headers: { "sec-fetch-site": "same-origin" }, data: { tag: "drift", blur } });
+  await rule(true);
+  for (const n of [1, 2, 3]) await memo(request, `hidden words ${n} #drift`);
+  await page.addInitScript(() => {
+    const cleared = { cards: 0, textures: 0 };
+    const { clearRect } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.clearRect = function (...rect) {
+      cleared[this.canvas.isConnected ? "cards" : "textures"]++;
+      clearRect.apply(this, rect);
+    };
+    Object.assign(window, { cleared });
+  });
+  await page.goto("/?q=%23drift");
+  await expect(page.locator("canvas[data-slot=spoiler][data-ready]")).toHaveCount(3);
+  const cleared = () => page.evaluate(() => ({ ...(window as unknown as { cleared: { cards: number; textures: number } }).cleared }));
+  const before = await cleared();
+  await expect.poll(async () => (await cleared()).cards - before.cards).toBeGreaterThan(60);
+  const after = await cleared();
+  expect(after.textures - before.textures).toBeLessThan((after.cards - before.cards) / 2);
+  await rule(false);
+});
