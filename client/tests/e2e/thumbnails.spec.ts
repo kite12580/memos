@@ -31,7 +31,7 @@ test("a photo uploaded in the browser shows its 1280px thumbnail until it is zoo
   const chooser = page.waitForEvent("filechooser");
   await page.locator("[data-insert=attachment]").click();
   await (await chooser).setFiles([{ name: "big.jpg", mimeType: "image/jpeg", buffer }]);
-  await expect(page.locator("[data-composer=create] [data-composer-extras] img")).toHaveAttribute("src", /\/thumb\/[^?]+\?s=1280$/);
+  await expect(page.locator("[data-composer=create] [data-composer-extras] img")).toHaveAttribute("src", /\/thumb\/[^/?]+$/);
   await page.locator("[data-composer=create] [data-action=save]").click();
 
   const card = page.locator("#memo-list article").filter({ hasText: text });
@@ -40,7 +40,7 @@ test("a photo uploaded in the browser shows its 1280px thumbnail until it is zoo
   page.on("request", (r) => /\/file\/.*big\.jpg/.test(r.url()) && originals.push(r.url()));
   await page.reload();
   await expect(card.locator("[data-rethumb]")).toHaveCount(0);
-  await expect(card.locator("[data-action=preview] img")).toHaveAttribute("src", /\?s=1280$/);
+  await expect(card.locator("[data-action=preview] img")).toHaveAttribute("src", /\/thumb\/[^/?]+$/);
   await card.locator("[data-action=preview]").click();
   const shown = page.getByRole("dialog").locator("[data-stage] img");
   await expect.poll(() => shown.evaluate(naturalWidth)).toBe(1280);
@@ -67,13 +67,13 @@ test("photos without a thumbnail get one when they are seen, attached or inline"
   await expect
     .poll(async () => {
       const html = await (await request.get(`/memos/${uid}`)).text();
-      return [attached, inline].map((a) => html.includes(`/thumb/${a}?s=1280`));
+      return [attached, inline].map((a) => html.includes(`/thumb/${a}"`));
     })
     .toEqual([true, true]);
   await page.reload();
   await expect(page.locator("main [data-rethumb]")).toHaveCount(0);
   for (const img of await page.locator("main article :is([data-action=preview], .memo-content-root) img").all()) {
-    await expect(img).toHaveAttribute("src", /\/thumb\/[^?]+\?s=1280$/);
+    await expect(img).toHaveAttribute("src", /\/thumb\/[^/?]+$/);
     await expect.poll(() => img.evaluate(naturalWidth)).toBe(1280);
   }
   expect((await request.get(`/file/${inline}/inline.jpg`)).headers()["content-type"]).toBe("image/jpeg");
@@ -88,6 +88,6 @@ test("a browser that cannot encode WebP makes JPEG thumbnails", async ({ page, r
   });
   const uid = await upload(request, "safari.jpg", "image/jpeg", await photo(page, 2000, 1500));
   await page.goto(`/memos/${await memo(request, "jpeg thumb", { attachments: [uid] })}`);
-  await expect.poll(async () => (await (await request.get("/attachments?tab=media")).text()).includes(`/thumb/${uid}?s=1280`)).toBe(true);
+  await expect.poll(async () => (await (await request.get("/attachments?tab=media")).text()).includes(`/thumb/${uid}"`)).toBe(true);
   expect((await (await request.get(`/thumb/${uid}`)).body()).subarray(0, 3).toString("hex")).toBe("ffd8ff");
 });

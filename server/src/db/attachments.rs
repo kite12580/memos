@@ -14,8 +14,7 @@ pub struct Attachment {
     pub size: i64,
     pub width: Option<i64>,
     pub height: Option<i64>,
-    /// The longest side its thumbnail was limited to, 0 without one.
-    pub thumb_side: i64,
+    pub thumb: Option<Thumb>,
     pub created_ts: i64,
     pub media: Option<String>,
     pub motion: Option<Motion>,
@@ -64,37 +63,49 @@ impl Kind {
     }
 }
 
-/// The side browsers limit thumbnails to (`THUMB_SIDE` in client/src/lib/thumbs.ts).
-pub const THUMB_SIDE: i64 = 1280;
+/// What an attachment's thumbnail file is, stored in `has_thumb` as 1 or 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Thumb {
+    Full = 1,
+    /// One frame of an animated image, which stands in for it only in galleries.
+    Still = 2,
+}
+
 /// Images up to this size are shown as they are (`SMALL` in client/src/lib/thumbs.ts).
 const SMALL: i64 = 100 << 10;
 
 impl Attachment {
     pub fn has_full_thumb(&self) -> bool {
-        self.thumb_side == THUMB_SIDE
+        self.thumb == Some(Thumb::Full)
     }
 
     /// Whether a browser showing this image should make its thumbnail.
     pub fn needs_thumb(&self) -> bool {
-        self.kind == Kind::Image && !matches!(self.mime.as_str(), "image/svg+xml" | "image/gif") && self.size > SMALL && !self.has_full_thumb()
+        self.kind == Kind::Image && !matches!(self.mime.as_str(), "image/svg+xml" | "image/gif") && self.size > SMALL && self.thumb.is_none()
     }
 }
 
 const COLUMNS: &str =
-    "id, uid, memo_id, filename, mime, kind, size, width, height, thumb_side, created_ts, media, motion";
+    "id, uid, memo_id, filename, mime, kind, size, width, height, has_thumb, created_ts, media, motion";
 
 fn attachment(r: &Row) -> rusqlite::Result<Attachment> {
+    let mime: String = r.get(4)?;
+    let thumb = match r.get(9)? {
+        0 => None,
+        1 if mime != "image/gif" => Some(Thumb::Full),
+        _ => Some(Thumb::Still),
+    };
     Ok(Attachment {
         id: r.get(0)?,
         uid: r.get(1)?,
         memo_id: r.get(2)?,
         filename: r.get(3)?,
-        mime: r.get(4)?,
+        mime,
         kind: Kind::parse(&r.get::<_, String>(5)?),
         size: r.get(6)?,
         width: r.get(7)?,
         height: r.get(8)?,
-        thumb_side: r.get(9)?,
+        thumb,
         created_ts: r.get(10)?,
         media: r.get(11)?,
         motion: r.get::<_, Option<String>>(12)?.as_deref().and_then(Motion::from_json),
@@ -138,9 +149,9 @@ pub fn by_uids(c: &Connection, uids: &[String]) -> DbResult<Vec<Attachment>> {
     Ok(out)
 }
 
-pub fn set_thumb(c: &Connection, uid: &str, side: i64) -> DbResult<bool> {
-    Ok(c.prepare_cached("UPDATE attachment SET thumb_side = ? WHERE uid = ?")?
-        .execute(params![side, uid])?
+pub fn set_thumb(c: &Connection, uid: &str, thumb: Thumb) -> DbResult<bool> {
+    Ok(c.prepare_cached("UPDATE attachment SET has_thumb = ? WHERE uid = ?")?
+        .execute(params![thumb as i64, uid])?
         > 0)
 }
 
@@ -297,7 +308,7 @@ pub struct Source {
 /// Library attachments, newest first, with their memo.
 pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usize) -> DbResult<Vec<(Attachment, Option<Source>)>> {
     let sql = format!(
-        "SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.thumb_side, a.created_ts, a.media, a.motion, m.uid,
+        "SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.has_thumb, a.created_ts, a.media, a.motion, m.uid,
            (SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (m.id, m.parent_id))
          FROM attachment a LEFT JOIN memo m ON m.id = a.memo_id
          WHERE {} AND a.id < ? ORDER BY a.id DESC LIMIT ?",
@@ -380,6 +391,28 @@ mod tests {
             assert_eq!(section_counts(c)?, [0, 0, 1, 2]);
             assert_eq!(delete(c, "video")?, ["video", "still"]);
             assert!(get(c, "still")?.is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn asks_for_a_thumbnail_only_without_one() {
+        let db = Db::open(":memory:").unwrap();
+        db.blocking(|c| {
+            for (uid, mime, thumb, needs, full) in [
+                ("none", "image/jpeg", None, true, false),
+                ("full", "image/jpeg", Some(Thumb::Full), false, true),
+                ("still", "image/webp", Some(Thumb::Still), false, false),
+                ("gif", "image/gif", Some(Thumb::Full), false, false),
+            ] {
+                create(c, uid, NewAttachment { filename: uid.into(), mime: mime.into(), size: SMALL + 1, width: None, height: None, created_ts: 1, media: None, motion: None })?;
+                if let Some(thumb) = thumb {
+                    set_thumb(c, uid, thumb)?;
+                }
+                let a = get(c, uid)?.unwrap();
+                assert_eq!((a.needs_thumb(), a.has_full_thumb()), (needs, full), "{uid}");
+            }
             Ok(())
         })
         .unwrap();

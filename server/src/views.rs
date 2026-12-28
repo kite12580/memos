@@ -2,7 +2,7 @@
 //! built from store rows.
 
 use crate::content;
-use crate::db::attachments::{Attachment, Kind};
+use crate::db::attachments::{Attachment, Kind, Thumb};
 use crate::db::memos::Memo;
 use crate::db::views::TagMeta;
 use crate::motion::Role;
@@ -881,8 +881,8 @@ pub fn file_url(base: &str, a: &Attachment) -> String {
 }
 
 pub fn thumb_url(base: &str, a: &Attachment) -> String {
-    if a.thumb_side > 0 {
-        format!("{base}/thumb/{}?s={}", a.uid, a.thumb_side)
+    if let Some(thumb) = a.thumb {
+        format!("{base}/thumb/{}{}", a.uid, if thumb == Thumb::Still { "?still=1" } else { "" })
     } else if a.kind == Kind::Image {
         file_url(base, a)
     } else {

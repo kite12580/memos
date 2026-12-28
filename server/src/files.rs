@@ -3,7 +3,7 @@
 //! an image.
 
 use crate::app::{App, server_error};
-use crate::db::attachments::{self as atts, Kind, NewAttachment};
+use crate::db::attachments::{self as atts, Kind, NewAttachment, Thumb};
 use crate::db::new_uid;
 use crate::http::{BODY_TIMEOUT, BodyStream, ByteRange, Request, Response, encode_component, parse_range};
 use crate::motion::Motion;
@@ -172,8 +172,8 @@ pub async fn upload(app: &Arc<App>, mut req: Request) -> Response {
     }
 }
 
-/// `POST /attachments/{uid}/thumb?side=…` with a WebP or JPEG the browser made,
-/// `side` being the longest side it was limited to.
+/// `POST /attachments/{uid}/thumb[?still=1]` with a WebP or JPEG the browser made,
+/// `still` marking one frame of an animated image.
 pub async fn upload_thumb(app: &Arc<App>, mut req: Request, uid: &str) -> Response {
     let uid_owned = uid.to_string();
     match app.db.with(move |c| atts::get(c, &uid_owned)).await {
@@ -181,14 +181,12 @@ pub async fn upload_thumb(app: &Arc<App>, mut req: Request, uid: &str) -> Respon
         Ok(None) => return Response::not_found(),
         Err(e) => return e.into(),
     }
-    let Some(side) = req.query("side").and_then(|s| s.parse::<i64>().ok()).filter(|s| (1..=atts::THUMB_SIDE).contains(s)) else {
-        return Response::error(400, "invalid side");
-    };
+    let kind = if req.query("still").is_some() { Thumb::Still } else { Thumb::Full };
     if let Err(res) = save(&mut req, &path(app, uid, true), MAX_THUMB).await {
         return res;
     }
     let uid_owned = uid.to_string();
-    match app.db.with(move |c| atts::set_thumb(c, &uid_owned, side)).await {
+    match app.db.with(move |c| atts::set_thumb(c, &uid_owned, kind)).await {
         Ok(_) => {
             app.changed();
             Response::new(204)
@@ -239,7 +237,7 @@ pub async fn serve(app: &Arc<App>, req: &Request, uid: &str, thumb: bool) -> Res
         Ok(None) => return Response::not_found(),
         Err(e) => return e.into(),
     };
-    let thumb_file = thumb && a.thumb_side > 0;
+    let thumb_file = thumb && a.thumb.is_some();
     let clip = if !thumb && req.query("motion").as_deref() == Some("true") {
         match a.motion.as_ref().and_then(|m| m.video_start) {
             Some(start) => Some(start),

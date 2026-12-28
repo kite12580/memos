@@ -7,11 +7,11 @@ const THUMB_SIDE = 1280;
 const STILL_SIDE = 640;
 const SMALL = 100 << 10;
 
-export const isFullThumb = (src: string) => src.endsWith(`?s=${THUMB_SIDE}`) && src.includes("/thumb/");
+export const isFullThumb = (src: string) => src.includes("/thumb/") && !src.endsWith("?still=1");
 
 export interface Thumb {
   blob: Blob | null;
-  side: number;
+  still: boolean;
   width: number;
   height: number;
 }
@@ -25,10 +25,10 @@ async function isAnimated(file: Blob): Promise<boolean> {
 const encode = (canvas: HTMLCanvasElement, type: string) => new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.8));
 
 export async function makeThumb(file: Blob): Promise<Thumb> {
-  const side = (await isAnimated(file)) ? STILL_SIDE : THUMB_SIDE;
+  const still = await isAnimated(file);
   const bitmap = await createImageBitmap(file);
   const { width, height } = bitmap;
-  const scale = Math.min(1, side / Math.max(width, height));
+  const scale = Math.min(1, (still ? STILL_SIDE : THUMB_SIDE) / Math.max(width, height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
@@ -42,14 +42,15 @@ export async function makeThumb(file: Blob): Promise<Thumb> {
     context.fillRect(0, 0, canvas.width, canvas.height);
     blob = await encode(canvas, "image/jpeg");
   }
-  return { blob, side, width, height };
+  return { blob, still, width, height };
 }
 
 export const needsThumb = (file: Blob) => file.size > SMALL || file.type.startsWith("video/");
 
-export async function uploadThumb(uid: string, { blob, side }: Thumb): Promise<string | undefined> {
-  const res = await fetch(`${base}/attachments/${uid}/thumb?side=${side}`, { method: "POST", body: blob });
-  return res.ok ? `${base}/thumb/${uid}?s=${side}` : undefined;
+export async function uploadThumb(uid: string, { blob, still }: Thumb): Promise<string | undefined> {
+  const query = still ? "?still=1" : "";
+  const res = await fetch(`${base}/attachments/${uid}/thumb${query}`, { method: "POST", body: blob });
+  return res.ok ? `${base}/thumb/${uid}${query}` : undefined;
 }
 
 const tried = new Set<string>();
@@ -65,7 +66,7 @@ async function remake(el: HTMLElement, seen: number) {
     const res = await fetch(el.dataset.src ?? (el as HTMLImageElement).src, { priority: "low" });
     if (!res.ok) return;
     const thumb = await makeThumb(await res.blob());
-    if (thumb.blob && thumb.side === THUMB_SIDE) await uploadThumb(uid, thumb);
+    if (thumb.blob) await uploadThumb(uid, thumb);
   } catch {}
 }
 

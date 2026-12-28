@@ -194,7 +194,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/** Memos whose HTML this build would render differently get rendered again, and images without a current thumbnail get one, a few at a time, when the phone is idle. */
+/** Memos whose HTML this build would render differently get rendered again, and images without a thumbnail get one, a few at a time, when the phone is idle. */
 function refresh() {
   const images = $$("[data-rethumb]");
   if (images.length) idle(() => import("./lib/thumbs").then((m) => m.remakeThumbs(images)));
