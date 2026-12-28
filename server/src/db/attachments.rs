@@ -89,23 +89,21 @@ const COLUMNS: &str =
     "id, uid, memo_id, filename, mime, kind, size, width, height, has_thumb, created_ts, media, motion";
 
 fn attachment(r: &Row) -> rusqlite::Result<Attachment> {
-    let mime: String = r.get(4)?;
-    let thumb = match r.get(9)? {
-        0 => None,
-        1 if mime != "image/gif" => Some(Thumb::Full),
-        _ => Some(Thumb::Still),
-    };
     Ok(Attachment {
         id: r.get(0)?,
         uid: r.get(1)?,
         memo_id: r.get(2)?,
         filename: r.get(3)?,
-        mime,
+        mime: r.get(4)?,
         kind: Kind::parse(&r.get::<_, String>(5)?),
         size: r.get(6)?,
         width: r.get(7)?,
         height: r.get(8)?,
-        thumb,
+        thumb: match r.get(9)? {
+            0 => None,
+            1 => Some(Thumb::Full),
+            _ => Some(Thumb::Still),
+        },
         created_ts: r.get(10)?,
         media: r.get(11)?,
         motion: r.get::<_, Option<String>>(12)?.as_deref().and_then(Motion::from_json),
@@ -406,7 +404,6 @@ mod tests {
                 ("none", "image/jpeg", None, true, false),
                 ("full", "image/jpeg", Some(Thumb::Full), false, true),
                 ("still", "image/webp", Some(Thumb::Still), false, false),
-                ("gif", "image/gif", Some(Thumb::Full), false, false),
             ] {
                 create(c, uid, NewAttachment { filename: uid.into(), mime: mime.into(), size: SMALL + 1, width: None, height: None, created_ts: 1, media: None, motion: None })?;
                 if let Some(thumb) = thumb {
