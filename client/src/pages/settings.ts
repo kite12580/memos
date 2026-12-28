@@ -2,7 +2,8 @@
 // switching runs inline in the page so the right section shows at once.
 
 import { $, $$, post, reload } from "../lib/dom";
-import { closeAll, closeFor, isOpenFor, type ListNav, listNav, openDialog, openPopup, openTemplate } from "../lib/popup";
+import { type ListNav, listNav } from "../lib/list-nav";
+import { closeAll, closeFor, isOpenFor, openDialog, openPopup, openTemplate } from "../lib/popup";
 import { toastError } from "../lib/toast";
 
 export default function init(_signal: AbortSignal) {

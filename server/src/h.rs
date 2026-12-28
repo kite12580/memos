@@ -125,22 +125,57 @@ pub fn reaction_hue(emoji: &str) -> u32 {
     }
 }
 
-pub fn human_size(bytes: i64) -> String {
-    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+/// memos' formatFileSize: bytes, then one decimal of the largest unit.
+pub fn file_size(bytes: i64) -> String {
+    const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
     if bytes < 1024 {
-        return format!("{bytes} B");
+        return format!("{} B", bytes.max(0));
     }
-    let mut v = bytes as f64 / 1024.0;
+    let mut size = bytes as f64;
     let mut unit = 0;
-    while v >= 1024.0 && unit < UNITS.len() - 1 {
-        v /= 1024.0;
+    while (size * 10.0).round() >= 10240.0 && unit < UNITS.len() - 1 {
+        size /= 1024.0;
         unit += 1;
     }
-    if v < 10.0 {
-        format!("{v:.1} {}", UNITS[unit])
-    } else {
-        format!("{v:.0} {}", UNITS[unit])
+    format!("{size:.1} {}", UNITS[unit])
+}
+
+/// memos' getFileTypeLabel.
+pub fn type_label(mime: &str) -> String {
+    let mime = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let known = match mime.as_str() {
+        "" => "File",
+        "application/zip" | "application/x-zip-compressed" => "ZIP",
+        "text/plain" => "TXT",
+        "text/javascript" | "application/javascript" => "JS",
+        "application/msword" => "DOC",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "DOCX",
+        "application/vnd.ms-excel" => "XLS",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => "XLSX",
+        "application/vnd.ms-powerpoint" => "PPT",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" => "PPTX",
+        "application/vnd.oasis.opendocument.text" => "ODT",
+        "application/vnd.oasis.opendocument.spreadsheet" => "ODS",
+        "application/vnd.oasis.opendocument.presentation" => "ODP",
+        "application/x-7z-compressed" => "7Z",
+        "application/vnd.rar" | "application/x-rar-compressed" => "RAR",
+        "image/jpeg" | "image/jpg" => "JPEG",
+        "image/webp" => "WebP",
+        "image/x-icon" | "image/vnd.microsoft.icon" => "ICO",
+        "video/quicktime" => "MOV",
+        "video/x-msvideo" => "AVI",
+        "video/x-matroska" => "MKV",
+        "audio/mpeg" => "MP3",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.into();
     }
+    let Some((_, subtype)) = mime.split_once('/').filter(|(_, s)| !s.is_empty()) else {
+        return mime.trim_end_matches('/').to_uppercase();
+    };
+    let name = subtype.strip_prefix("x-").unwrap_or(subtype).split('+').next().unwrap_or("");
+    if name.is_empty() || name == "octet-stream" || name.starts_with("vnd.") { "File".into() } else { name.to_uppercase() }
 }
 
 /// `2026-11-19T18:29:46.000Z`, as `<relative-time>` and `<time>` take it.
@@ -156,10 +191,27 @@ mod tests {
 
     #[test]
     fn sizes() {
-        assert_eq!(human_size(10), "10 B");
-        assert_eq!(human_size(1536), "1.5 KB");
-        assert_eq!(human_size(5 * 1024 * 1024), "5.0 MB");
-        assert_eq!(human_size(50 * 1024 * 1024), "50 MB");
+        for (bytes, label) in [(0, "0 B"), (600, "600 B"), (3009, "2.9 KB"), (15 << 10, "15.0 KB"), ((1 << 20) - 1, "1.0 MB"), (32 << 20, "32.0 MB")] {
+            assert_eq!(file_size(bytes), label);
+        }
+    }
+
+    #[test]
+    fn types() {
+        for (mime, label) in [
+            ("application/pdf", "PDF"),
+            ("image/png", "PNG"),
+            ("image/svg+xml", "SVG"),
+            ("audio/webm;codecs=opus", "WEBM"),
+            ("text/plain; charset=utf-8", "TXT"),
+            ("application/epub+zip", "EPUB"),
+            ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "DOCX"),
+            ("application/vnd.apple.pages", "File"),
+            ("application/octet-stream", "File"),
+            ("", "File"),
+        ] {
+            assert_eq!(type_label(mime), label);
+        }
     }
 
     #[test]

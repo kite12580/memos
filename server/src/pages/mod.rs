@@ -271,6 +271,7 @@ fn chips(c: &Ctx, base_href: &str, view: Option<&crate::db::views::View>, terms:
         out.push(FilterChip {
             icon: "funnel",
             label: w.name.clone(),
+            day: None,
             remove_href: with_query(base_href, None, &query::format(terms)),
         });
     }
@@ -302,9 +303,14 @@ fn chips(c: &Ctx, base_href: &str, view: Option<&crate::db::views::View>, terms:
             Atom::Text(t) => ("search", t.clone()),
         };
         let label = if term.neg && !label.starts_with('-') { format!("-{label}") } else { label };
+        let day = match &term.atom {
+            Atom::On(d) if !term.neg && d.len() == 10 => Some(d.clone()),
+            _ => None,
+        };
         out.push(FilterChip {
             icon,
             label,
+            day,
             remove_href: with_query(base_href, view.map(|w| w.id), &query::format(&rest)),
         });
     }

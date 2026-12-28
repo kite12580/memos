@@ -3,6 +3,7 @@
 //! the lists filter on are read back out of the HTML, so both sources agree.
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use regex_lite::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -227,26 +228,55 @@ pub fn inline_attachments(html: &str, base: &str) -> Vec<String> {
     out
 }
 
-/// Plain text of the start of the memo, for link pickers and references.
+/// memos' GenerateSnippet: plain text of the start of the memo without its code
+/// blocks, cut after a word, for link pickers and references.
 pub fn snippet(markdown: &str) -> String {
     const MAX: usize = 160;
+    let opts = Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_GFM;
     let mut out = String::new();
-    for ev in Parser::new_ext(markdown, Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH) {
+    let mut run = 0;
+    let mut code = false;
+    for ev in Parser::new_ext(markdown, opts) {
         match ev {
-            Event::Text(t) | Event::Code(t) => out.push_str(&t),
-            Event::SoftBreak | Event::HardBreak | Event::End(_) if !out.ends_with(' ') => {
-                out.push(' ')
+            Event::Start(Tag::CodeBlock(_)) => code = true,
+            Event::End(TagEnd::CodeBlock) => code = false,
+            Event::Text(t) if !code => out.push_str(&t),
+            Event::Code(t) => {
+                unmark(&mut out, run);
+                out.push_str(&t);
+                run = out.len();
+            }
+            Event::InlineHtml(h) if h.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("<br")) => out.push(' '),
+            Event::SoftBreak | Event::HardBreak => out.push(' '),
+            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::List(_) | Tag::Item | Tag::BlockQuote(_) | Tag::TableCell)
+            | Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item) => {
+                unmark(&mut out, run);
+                out.push(' ');
+                run = out.len();
             }
             _ => {}
         }
-        if out.chars().count() > MAX {
+        if out.len() > 16 * MAX {
             break;
         }
     }
+    unmark(&mut out, run);
     let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    match out.char_indices().nth(MAX) {
-        Some((i, _)) => format!("{}…", &out[..i]),
-        None => out,
+    let chars: Vec<char> = out.chars().collect();
+    if chars.len() <= MAX {
+        return out;
+    }
+    let cut = (MAX / 2..=MAX).rev().find(|&i| chars[i] == ' ').unwrap_or(MAX);
+    format!("{}…", chars[..cut].iter().collect::<String>().trim_end())
+}
+
+/// Drops the `==` around highlighted words in `text[from..]`.
+fn unmark(text: &mut String, from: usize) {
+    static MARK: OnceLock<Regex> = OnceLock::new();
+    let mark = MARK.get_or_init(|| Regex::new(r"==(\S|\S.*?\S)==").unwrap());
+    if text[from..].contains("==") {
+        let plain = mark.replace_all(&text[from..], "$1").into_owned();
+        text.replace_range(from.., &plain);
     }
 }
 
@@ -261,6 +291,9 @@ pub fn excerpt(markdown: &str) -> Option<(String, bool)> {
     let mut code = false;
     let mut image = 0;
     let flush = |cur: &mut String, blocks: &mut Vec<(String, bool)>, code: bool| {
+        if !code {
+            unmark(cur, 0);
+        }
         let text = cur.trim();
         if !text.is_empty() {
             blocks.push((text.to_string(), code));
@@ -577,7 +610,7 @@ mod tests {
 
     #[test]
     fn excerpts() {
-        assert_eq!(excerpt("# Title\nsome *text* ![alt](x.png)\n- a\n- b"), Some(("Title\nsome text\na\nb".into(), false)));
+        assert_eq!(excerpt("# Title\nsome ==*text*== ![alt](x.png)\n- a\n- b"), Some(("Title\nsome text\na\nb".into(), false)));
         assert_eq!(excerpt("```\nfn x\n```\nafter"), Some(("fn x\nafter".into(), true)));
         assert_eq!(excerpt("![only](x.png)"), None);
     }
@@ -661,7 +694,23 @@ mod tests {
 
     #[test]
     fn snippets() {
-        assert_eq!(snippet("# Title\n\nSome **bold** text\n- item"), "Title Some bold text item");
-        assert_eq!(snippet(&"x".repeat(200)).chars().count(), 161);
+        for (markdown, text) in [
+            ("# Title\n\nSome **bold** text\n- item", "Title Some bold text item"),
+            ("un**bold**ed ==hi **there**== `a==b==c` 1 == 2 == 3", "unbolded hi there a==b==c 1 == 2 == 3"),
+            ("Text before\n\n```go\ncode\n```\n\nText after", "Text before Text after"),
+            ("- [ ] buy milk\n  - [ ] oat\n- a\n  > b", "buy milk oat a b"),
+            ("- [X](https://x.com/a)\n- [GitHub](https://github.com)", "X GitHub"),
+            ("one<br>two  \nthree", "one two three"),
+            ("> [!tip]\n> Use a key.", "Use a key."),
+            ("| a | b |\n|---|---|\n| 1 |   |\n\nNext", "a b 1 Next"),
+            ("Tom \\& Jerry &copy; www.usememos.com", "Tom & Jerry © www.usememos.com"),
+        ] {
+            assert_eq!(snippet(markdown), text);
+        }
+        assert_eq!(snippet(&"👩x".repeat(100)).chars().count(), 161);
+        let words = format!("{} last", "x".repeat(155));
+        assert_eq!(snippet(&words), words);
+        assert_eq!(snippet(&format!("{words} more")), format!("{words}…"));
+        assert_eq!(snippet(&format!("{words}s")), format!("{}…", "x".repeat(155)));
     }
 }

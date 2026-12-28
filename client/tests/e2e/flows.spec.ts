@@ -112,14 +112,14 @@ test("saves photo metadata when asked and shows it in the preview details", asyn
   await page.locator("#memo-list article").filter({ hasText: "exif photo" }).locator("[data-action=preview]").first().click();
   await page.getByRole("button", { name: "Show attachment details" }).click();
   const details = page.getByRole("complementary", { name: "Details" });
-  await expect(details).toContainText("Canon Canon EOS R6");
+  await expect(details).toContainText("CameraCanon EOS R6");
   await expect(details).toContainText("ƒ/2.8");
   await expect(details).toContainText("May 1, 2024, 02:23:45 PM");
   await expect(details).toContainText("Time zone unknown");
   await expect(details).not.toContainText("No saved capture metadata.");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("dialog", { name: "exif.png" })).toBeVisible();
-  await expect(details).toContainText("Canon Canon EOS R6");
+  await expect(details).toContainText("CameraCanon EOS R6");
   await expect(details).toContainText("4 × 4 px");
 
   const media = JSON.stringify({ photo: { location: { latitude: 48.8582, longitude: 2.2945, altitudeMeters: 35.5 } } });

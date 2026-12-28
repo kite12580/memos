@@ -1,7 +1,6 @@
-import { $, $$, fromHTML, request, strings } from "./dom";
+import { $, $$, fromHTML, strings } from "./dom";
 import { closeAll } from "./popup";
 import { formatTimes } from "./time";
-import { toast } from "./toast";
 
 /** The card element (or its comment-strip wrapper) holding `el`. */
 export const cardOf = (el: Element) => el.closest<HTMLElement>("[data-card]");
@@ -42,21 +41,6 @@ export async function refreshCard(card: HTMLElement, res: Response) {
 }
 
 export const listParam = (card: Element) => (card.closest("#memo-list") ? "?list=1" : "");
-
-export async function copyLink(card: HTMLElement) {
-  const parent = card.closest("[data-comments]") && location.pathname.split("/").pop();
-  const path = parent ? `${parent}#${card.dataset.card}` : card.dataset.card;
-  await navigator.clipboard.writeText(`${location.origin}${document.body.dataset.base}/memos/${path}`);
-  toast(strings.linkCopied);
-}
-
-export async function copyContent(card: HTMLElement) {
-  const text = request(`/f/memos/${card.dataset.card}/source`)
-    .then((res) => res.json())
-    .then((memo) => new Blob([memo.content], { type: "text/plain" }));
-  await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
-  toast(strings.contentCopied);
-}
 
 /**
  * Folds memos taller than memos' 420px trigger behind "Show more". Cards in the

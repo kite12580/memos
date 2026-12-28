@@ -31,6 +31,12 @@ pub enum Kind {
 
 impl Kind {
     pub fn from_mime(mime: &str) -> Kind {
+        if matches!(
+            mime,
+            "image/vnd.adobe.photoshop" | "image/x-photoshop" | "image/photoshop" | "audio/midi" | "audio/mid" | "audio/x-midi"
+        ) {
+            return Kind::File;
+        }
         match mime.split('/').next().unwrap_or("") {
             "image" => Kind::Image,
             "video" => Kind::Video,
@@ -282,17 +288,25 @@ impl Section {
     }
 }
 
-/// Library attachments, newest first, with their memo's uid.
-pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usize) -> DbResult<Vec<(Attachment, Option<String>)>> {
+/// The memo an attachment belongs to, with its tags and those of the memo it comments on.
+pub struct Source {
+    pub uid: String,
+    pub tags: Vec<String>,
+}
+
+/// Library attachments, newest first, with their memo.
+pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usize) -> DbResult<Vec<(Attachment, Option<Source>)>> {
     let sql = format!(
-        "SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.thumb_side, a.created_ts, a.media, a.motion, m.uid
+        "SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.thumb_side, a.created_ts, a.media, a.motion, m.uid,
+           (SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (m.id, m.parent_id))
          FROM attachment a LEFT JOIN memo m ON m.id = a.memo_id
          WHERE {} AND a.id < ? ORDER BY a.id DESC LIMIT ?",
         section.condition()
     );
     Ok(c.prepare_cached(&sql)?
         .query_map(params![before.unwrap_or(i64::MAX), limit as i64], |r| {
-            Ok((attachment(r)?, r.get(13)?))
+            let tags = r.get::<_, Option<String>>(14)?.map_or_else(Vec::new, |t| t.lines().map(str::to_string).collect());
+            Ok((attachment(r)?, r.get::<_, Option<String>>(13)?.map(|uid| Source { uid, tags })))
         })?
         .collect::<rusqlite::Result<_>>()?)
 }

@@ -2,7 +2,8 @@
 // box over the emoji grid, eight to a row, drawing only the rows in view.
 
 import { icon } from "./lib/icon";
-import { closeAll, listNav, openPopup } from "./lib/popup";
+import { listNav } from "./lib/list-nav";
+import { closeAll, openPopup } from "./lib/popup";
 import { findEmoji } from "./memos/emoji";
 import { ready, t } from "./editor/strings";
 

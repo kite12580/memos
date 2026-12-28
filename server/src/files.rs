@@ -3,7 +3,7 @@
 //! an image.
 
 use crate::app::{App, server_error};
-use crate::db::attachments::{self as atts, NewAttachment};
+use crate::db::attachments::{self as atts, Kind, NewAttachment};
 use crate::db::new_uid;
 use crate::http::{BODY_TIMEOUT, BodyStream, ByteRange, Request, Response, encode_component, parse_range};
 use crate::motion::Motion;
@@ -214,10 +214,8 @@ pub async fn delete(app: &Arc<App>, uid: &str) -> Response {
 
 /// Types a browser may show inline; anything else downloads, sandboxed, so
 /// an uploaded HTML or SVG file cannot run script on this origin.
-fn inline(mime: &str) -> bool {
-    (mime.starts_with("image/") && mime != "image/svg+xml")
-        || mime.starts_with("audio/")
-        || mime.starts_with("video/")
+pub fn inline(mime: &str) -> bool {
+    (Kind::from_mime(mime) != Kind::File && mime != "image/svg+xml")
         || mime == "application/pdf"
         || mime == "text/plain"
 }

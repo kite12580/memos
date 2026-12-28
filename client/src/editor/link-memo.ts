@@ -72,6 +72,7 @@ export function openLinkMemo(session: Session, t: (k: string) => string) {
       timer = window.setTimeout(settle, 200);
     });
     root.addEventListener("keydown", async (e) => {
+      if (e.isComposing) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         await settle();

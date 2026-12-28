@@ -67,56 +67,6 @@ fn gallery(n: usize) -> &'static str {
     }
 }
 
-/// memos' `formatFileSize`.
-pub fn file_size(bytes: i64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    if bytes <= 0 {
-        return "0 B".into();
-    }
-    let i = ((bytes as f64).ln() / 1024f64.ln()).floor() as usize;
-    let i = i.min(UNITS.len() - 1);
-    if i == 0 {
-        return format!("{bytes} B");
-    }
-    format!("{:.1} {}", bytes as f64 / 1024f64.powi(i as i32), UNITS[i])
-}
-
-/// memos' `getFileTypeLabel`.
-pub fn type_label(mime: &str) -> String {
-    let mime = mime.to_ascii_lowercase();
-    let mime = mime.split(';').next().unwrap_or("").trim();
-    if mime.is_empty() {
-        return "File".into();
-    }
-    let special = match mime {
-        "application/pdf" => Some("PDF"),
-        "application/zip" | "application/x-zip-compressed" => Some("ZIP"),
-        "application/json" => Some("JSON"),
-        "application/xml" => Some("XML"),
-        "text/plain" => Some("TXT"),
-        "text/html" => Some("HTML"),
-        "text/css" => Some("CSS"),
-        "text/javascript" | "application/javascript" => Some("JS"),
-        _ => None,
-    };
-    if let Some(s) = special {
-        return s.into();
-    }
-    let (category, subtype) = mime.split_once('/').unwrap_or((mime, ""));
-    let known = match (category, subtype) {
-        ("image", "jpeg" | "jpg") => Some("JPEG"),
-        ("image", "webp") => Some("WebP"),
-        ("image", "svg" | "svg+xml") => Some("SVG"),
-        ("video", "quicktime") => Some("MOV"),
-        ("audio", "mpeg") => Some("MP3"),
-        _ => None,
-    };
-    if let Some(s) = known {
-        return s.into();
-    }
-    if subtype.is_empty() { category.to_ascii_uppercase() } else { subtype.to_ascii_uppercase() }
-}
-
 fn recording_time(name: &str) -> Option<Option<String>> {
     let lower = name.to_ascii_lowercase();
     let rest = ["voice-recording-", "voice-note-", "audio-recording-"]
@@ -194,9 +144,9 @@ fn split(c: &Ctx, list: &[&Attachment], memo_id: Option<i64>) -> (Vec<Tile>, Vec
         if new {
             detail.push(c.t.s("editor.attachments.new").to_string());
         }
-        detail.push(type_label(&a.mime));
+        detail.push(h::type_label(&a.mime));
         if a.size > 0 {
-            detail.push(file_size(a.size));
+            detail.push(h::file_size(a.size));
         }
         rows.push(Row {
             uid: a.uid.clone(),
@@ -252,19 +202,6 @@ pub async fn extras(app: &Arc<App>, req: &Request) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sizes_and_types() {
-        assert_eq!(file_size(600), "600 B");
-        assert_eq!(file_size(3009), "2.9 KB");
-        assert_eq!(file_size(15 * 1024), "15.0 KB");
-        assert_eq!(file_size(5 * 1024 * 1024), "5.0 MB");
-        assert_eq!(type_label("application/pdf"), "PDF");
-        assert_eq!(type_label("image/svg+xml"), "SVG");
-        assert_eq!(type_label("audio/webm;codecs=opus"), "WEBM");
-        assert_eq!(type_label("application/vnd.ms-excel"), "VND.MS-EXCEL");
-        assert_eq!(type_label(""), "File");
-    }
 
     #[test]
     fn voice_notes() {

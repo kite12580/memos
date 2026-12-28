@@ -1,9 +1,11 @@
+import { copyText } from "./lib/copy";
 import { $, adoptStyles, fromHTML, request } from "./lib/dom";
 import { icon } from "./lib/icon";
 import { closeLayer, openDialog } from "./lib/popup";
 import { isFullThumb } from "./lib/thumbs";
 import { formatTimes } from "./lib/time";
 import { ready, t } from "./editor/strings";
+import { toggleItemBlur } from "./ui";
 
 declare const PREVIEW_CSS: string;
 
@@ -18,6 +20,8 @@ interface Item {
   motion?: string;
   pts?: string;
   zoom: boolean;
+  /** In the library, the button that covers or shows an item of a blurred memo. */
+  cover: HTMLElement | null;
 }
 
 const MIN = 1;
@@ -35,12 +39,13 @@ export async function openPreview(from: HTMLElement) {
   const sources = [...scope.querySelectorAll<HTMLElement>("[data-action=preview]")];
   const items: Item[] = sources.map((el) => {
     const d = el.dataset;
-    return { uid: d.uid ?? "", src: d.src!, thumb: $("img", el)?.getAttribute("src") ?? d.src!, name: d.name ?? "", video: "video" in d, motion: d.motion, pts: d.pts, zoom: !("video" in d || d.motion) };
+    return { uid: d.uid ?? "", src: d.src!, thumb: $("img", el)?.getAttribute("src") ?? d.src!, name: d.name ?? "", video: "video" in d, motion: d.motion, pts: d.pts, zoom: !("video" in d || d.motion), cover: "blurred" in d ? $("[data-action=blur-item]", el.closest("article")!) : null };
   });
   let index = Math.max(0, sources.indexOf(from));
   let scale = MIN;
   let pan = { x: 0, y: 0 };
   let details = false;
+  let covered = false;
   let copied: ReturnType<typeof setTimeout> | undefined;
   const panels = new Map<string, Promise<string>>();
   const closed = new AbortController();
@@ -50,7 +55,7 @@ export async function openPreview(from: HTMLElement) {
   const frag = document.createRange().createContextualFragment(
     `<div class="mu-dialog-backdrop" role="presentation"></div><div role="presentation" class="mu-dialog-viewport mu-dialog-full"><div role="dialog" aria-modal="true" aria-labelledby="preview-title" class="mu-dialog-popup mu-dialog-bare mu-popup mu-base mu-s-md"><div class="absolute inset-0 bg-black/92">
 <div class="mu-visually-hidden"><h2 id="preview-title" class="mu-dialog-title mu-title" data-title=""></h2><p class="mu-dialog-description mu-body">${t("attachment-preview.description")}</p></div>
-<div data-bar="" class="absolute inset-x-0 top-0 z-50 bg-linear-to-b from-black/70 via-black/35 to-transparent px-3 pb-6 pt-3 sm:px-5 sm:pt-4"><div class="flex items-start justify-between gap-3"><div class="min-w-0 text-mu-text" data-theme="dark"><div class="truncate mu-label" data-name=""></div>${many ? '<div class="mt-1 mu-caption text-mu-text-secondary" data-count=""></div>' : ""}</div><div class="flex shrink-0 items-center gap-1.5" data-theme="dark">${button(t("attachment-details.actions.show"), "info", 'aria-expanded="false" aria-controls="attachment-media-details" data-info')}${button(t("attachment-preview.close"), "x", "data-close")}</div></div></div>
+<div data-bar="" class="absolute inset-x-0 top-0 z-50 bg-linear-to-b from-black/70 via-black/35 to-transparent px-3 pb-6 pt-3 sm:px-5 sm:pt-4"><div class="flex items-start justify-between gap-3"><div class="min-w-0 text-mu-text" data-theme="dark"><div class="truncate mu-label" data-name=""></div>${many ? '<div class="mt-1 mu-caption text-mu-text-secondary" data-count=""></div>' : ""}</div><div class="flex shrink-0 items-center gap-1.5" data-theme="dark"><button type="button" data-cover-toggle="" class="mu-button mu-button-ghost mu-button-icon mu-base mu-s-sm mu-focus"></button>${button(t("attachment-details.actions.show"), "info", 'aria-expanded="false" aria-controls="attachment-media-details" data-info')}${button(t("attachment-preview.close"), "x", "data-close")}</div></div></div>
 <div class="flex h-full w-full items-center justify-center px-3 pb-20 pt-16 sm:px-16 sm:pb-8 sm:pt-20" data-surface=""><div class="flex max-h-full max-w-full items-center justify-center" data-stage=""></div></div>
 <div class="absolute inset-x-0 bottom-0 z-30 px-3 pb-3 pt-6" data-zoombar=""><div data-theme="dark" class="mx-auto flex w-fit items-center gap-1 rounded-full bg-black/60 px-2 py-2 backdrop-blur-sm">${
       many && !wide
@@ -65,9 +70,12 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
     const surface = $("[data-surface]", root)!;
     const stage = $("[data-stage]", root)!;
     const zoombar = $("[data-zoombar]", root)!;
+    const info = $("[data-info]", root)!;
+    const eye = $("[data-cover-toggle]", root)!;
     let media: HTMLElement;
     let dragging: { id: number; x: number; y: number; px: number; py: number; swipe: boolean } | null = null;
 
+    const zoomable = () => items[index].zoom && !covered;
     const setDisabled = (sel: string, off: boolean) => {
       for (const b of root.querySelectorAll<HTMLButtonElement>(sel)) {
         b.disabled = off;
@@ -81,7 +89,7 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
       setDisabled("[data-out]", scale === MIN);
       setDisabled("[data-in]", scale === MAX);
       setDisabled("[data-reset]", scale === MIN);
-      surface.classList.toggle("cursor-zoom-in", items[index].zoom && scale === MIN);
+      surface.classList.toggle("cursor-zoom-in", zoomable() && scale === MIN);
       media.classList.toggle("cursor-grab", scale > MIN || many);
     };
     const clampPan = () => {
@@ -108,7 +116,7 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
       );
     };
     const zoom = (next: number) => {
-      scale = Math.min(MAX, Math.max(MIN, next));
+      scale = Math.min(MAX, Math.max(MIN, Math.round(next * 100) / 100));
       if (scale > MIN) loadOriginal();
       if (scale === MIN) pan = { x: 0, y: 0 };
       else clampPan();
@@ -119,7 +127,10 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
       scale = MIN;
       pan = { x: 0, y: 0 };
       const alt = (text: string) => text.replace("{{index}}", String(index + 1)).replace("{{count}}", String(items.length));
-      if (item.motion) {
+      covered = !!item.cover && !!$("[inert]", item.cover.closest("article")!);
+      if (covered) {
+        media = Object.assign(document.createElement("img"), { className: `${MEDIA} select-none blur-2xl`, src: item.thumb, alt: "", draggable: false, inert: true });
+      } else if (item.motion) {
         media = fromHTML(
           `<div class="relative max-w-full max-h-full"><div class="relative overflow-hidden max-w-full max-h-full"><img class="block select-none ${MEDIA}" draggable="false" loading="lazy" decoding="async"><video class="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 opacity-0 ${MEDIA}" playsinline="" preload="none" disableremoteplayback=""></video></div><div role="button" tabindex="0" class="absolute select-none rounded-full border border-mu-line/45 bg-mu-canvas/65 px-2.5 py-1 mu-label-sm uppercase tracking-wide text-mu-text backdrop-blur-sm transition-colors hover:bg-mu-canvas/80 mu-focus focus-visible:border-mu-focus left-3 top-3 sm:left-4 sm:top-4" data-live=""></div></div>`,
         ).firstElementChild as HTMLElement;
@@ -140,8 +151,8 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
         if (!isFullThumb(item.thumb)) loadOriginal();
       }
       stage.replaceChildren(media);
-      zoombar.hidden = !item.zoom;
-      const name = item.name || t("attachment-preview.title");
+      zoombar.hidden = !zoomable();
+      const name = (!covered && item.name) || t("attachment-preview.title");
       $("[data-name]", root)!.textContent = name;
       $("[data-title]", root)!.textContent = name;
       const count = $("[data-count]", root);
@@ -150,10 +161,16 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
       if (short) short.textContent = `${index + 1}/${items.length}`;
       setDisabled("[data-prev]", index === 0);
       setDisabled("[data-next]", index === items.length - 1);
-      if (item.zoom) transform(0, false);
+      info.hidden = covered;
+      eye.hidden = !item.cover;
+      if (item.cover) {
+        eye.ariaLabel = eye.title = item.cover.ariaLabel!;
+        eye.innerHTML = item.cover.innerHTML;
+      }
+      if (zoomable()) transform(0, false);
+      else surface.classList.remove("cursor-zoom-in");
       void showDetails();
     };
-    const info = $("[data-info]", root)!;
     const showDetails = async () => {
       info.setAttribute("aria-label", details ? t("attachment-details.actions.hide") : t("attachment-details.actions.show"));
       info.setAttribute("aria-expanded", String(details));
@@ -181,7 +198,7 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
     };
     const copy = async (button: HTMLElement) => {
       try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
+        await copyText(button.dataset.copy!);
       } catch {
         return;
       }
@@ -226,6 +243,10 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
       else if (target.closest("[data-info]")) {
         details = !details;
         void showDetails();
+      } else if (target.closest("[data-cover-toggle]")) {
+        toggleItemBlur(items[index].cover!);
+        details = false;
+        show();
       } else if (target.closest("[data-details-close]")) hideDetails();
       else if (copyButton) void copy(copyButton);
       else if (target.closest("[data-prev]")) go(-1);
@@ -241,15 +262,15 @@ ${many && wide ? `<div data-theme="dark" class="absolute top-1/2 z-20 -translate
     surface.addEventListener(
       "wheel",
       (e) => {
-        if (!items[index].zoom) return;
+        if (!zoomable()) return;
         e.preventDefault();
         zoom(scale + (e.deltaY < 0 ? STEP : -STEP));
       },
       { passive: false },
     );
-    stage.addEventListener("dblclick", () => items[index].zoom && zoom(scale === MIN ? 2 : MIN));
+    stage.addEventListener("dblclick", () => zoomable() && zoom(scale === MIN ? 2 : MIN));
     stage.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !items[index].zoom) return;
+      if (e.button !== 0 || !zoomable()) return;
       e.preventDefault();
       media.setPointerCapture(e.pointerId);
       dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, swipe: scale === MIN };

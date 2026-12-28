@@ -1,6 +1,7 @@
 // Loaded on demand so it stays out of the first page's script budget.
 
-import { $, $$, adoptStyles, go, post, reload, strings } from "./dom";
+import { $, $$, adoptStyles, go, post, reload, request, strings } from "./dom";
+import { copyText } from "./copy";
 import { type Anchor, openTemplate, restoreTo } from "./popup";
 import { confirmDelete } from "./confirm";
 import { formatTimes } from "./time";
@@ -138,3 +139,18 @@ export function openMemoMenu(trigger: HTMLElement, at?: Anchor) {
   if (at) restoreTo(article);
 }
 
+export async function copyLink(card: HTMLElement) {
+  const parent = card.closest("[data-comments]") && location.pathname.split("/").pop();
+  const path = parent ? `${parent}#${card.dataset.card}` : card.dataset.card;
+  await copyText(`${location.origin}${document.body.dataset.base}/memos/${path}`);
+  toast(strings.linkCopied);
+}
+
+export async function copyContent(card: HTMLElement) {
+  const text = request(`/f/memos/${card.dataset.card}/source`)
+    .then((res) => res.json())
+    .then((memo): string => memo.content);
+  if (navigator.clipboard) await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((content) => new Blob([content], { type: "text/plain" })) })]);
+  else await copyText(await text);
+  toast(strings.contentCopied);
+}

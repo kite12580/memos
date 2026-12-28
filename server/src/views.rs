@@ -772,6 +772,8 @@ pub struct FileRow {
     pub name: String,
     pub ext: String,
     pub size: String,
+    /// Whether a browser shows the file rather than downloading it.
+    pub inline: bool,
 }
 
 pub struct RefRow {
@@ -900,18 +902,13 @@ fn shown_html(base: &str, html: &str, attachments: &[Attachment]) -> String {
     })
 }
 
-fn extension(name: &str) -> String {
-    name.rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_uppercase())
-        .unwrap_or_default()
-}
-
 pub fn file_row(base: &str, a: &Attachment) -> FileRow {
     FileRow {
         href: file_url(base, a),
         name: a.filename.clone(),
-        ext: extension(&a.filename),
-        size: h::human_size(a.size),
+        ext: h::type_label(&a.mime),
+        size: h::file_size(a.size),
+        inline: crate::files::inline(&a.mime),
     }
 }
 
@@ -1119,6 +1116,8 @@ pub struct ListView {
 pub struct FilterChip {
     pub icon: &'static str,
     pub label: String,
+    /// The day its label names, shown in the reader's language.
+    pub day: Option<String>,
     pub remove_href: String,
 }
 

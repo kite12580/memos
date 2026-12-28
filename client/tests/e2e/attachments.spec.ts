@@ -50,3 +50,55 @@ test("deletes every unused upload", async ({ page, request }) => {
   await expect(page.getByText("No data found.")).toBeVisible();
   await expect(rows).toHaveCount(0);
 });
+
+test("covers attachments of a blurred memo until each is shown", async ({ page, request }) => {
+  await request.post("/tags", { headers: { "sec-fetch-site": "same-origin" }, data: { tag: "covered", blur: true } });
+  const photo = await upload(request, "covered-photo.png", "image/png", png([200, 30, 30]));
+  const song = await upload(request, "covered-song.mp3", "audio/mpeg", Buffer.from("song"));
+  await memo(request, "Private #covered", { attachments: [photo, song] });
+  await page.goto("/attachments");
+  const tile = page.locator("article", { has: page.locator(`[data-uid="${photo}"]`) });
+  await expect(tile.getByRole("button", { name: "Attachment preview" })).toBeVisible();
+  await expect(tile.getByRole("link", { name: "Open" })).toBeHidden();
+
+  await tile.getByRole("button", { name: "Attachment preview" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("[data-name]")).toHaveText("Attachment preview");
+  await expect(dialog.getByRole("button", { name: "Show attachment details" })).toBeHidden();
+  await dialog.getByRole("button", { name: "Show content" }).click();
+  await expect(dialog.locator("[data-name]")).toHaveText("covered-photo.png");
+  await expect(dialog.getByRole("button", { name: "Show attachment details" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tile.getByRole("link", { name: "Open" })).toBeVisible();
+
+  const audio = page.locator("article", { has: page.locator(`[data-audio*="${song}"]`) });
+  await expect(audio.getByRole("button", { name: "Play covered-song.mp3" })).toBeHidden();
+  await audio.getByRole("button", { name: "Show content" }).click();
+  await expect(audio.getByRole("button", { name: "Play covered-song.mp3" })).toBeVisible();
+});
+
+test("a PDF opens in a new tab and has its own download; other files download", async ({ page, request }) => {
+  const pdf = await upload(request, "paper.pdf", "application/pdf", Buffer.from("%PDF-1.4"));
+  const psd = await upload(request, "design.psd", "image/vnd.adobe.photoshop", Buffer.from("8BPS"));
+  const uid = await memo(request, "Two files", { attachments: [pdf, psd] });
+  await page.goto("/");
+  const card = page.locator(`article#m-${uid}`);
+  await expect(card.getByTitle("Open paper.pdf")).toHaveAttribute("target", "_blank");
+  await card.getByTitle("Open paper.pdf").hover();
+  await expect(card.getByRole("link", { name: "Download paper.pdf" })).toHaveAttribute("download", "");
+  await expect(card.getByTitle("Download design.psd")).toHaveAttribute("download", "");
+});
+
+test("a photo zoomed back to 100% closes on a click beside it", async ({ page, request }) => {
+  const photo = await upload(request, "zoomed.png", "image/png", png([10, 90, 90]));
+  const uid = await memo(request, "Zoom me", { attachments: [photo] });
+  await page.goto("/");
+  await page.locator(`article#m-${uid} [data-action=preview]`).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("[data-stage] img").dblclick();
+  await expect(dialog.locator("[data-percent]")).toHaveText("200%");
+  for (let i = 0; i < 5; i++) await dialog.locator("[data-out]").click();
+  await expect(dialog.locator("[data-percent]")).toHaveText("100%");
+  await page.mouse.click(200, 450);
+  await expect(dialog).toHaveCount(0);
+});

@@ -185,3 +185,23 @@ test("archives several memos at once, brings them back and deletes them", async 
   await expect(page.locator("#memo-list [data-card]")).toHaveCount(0);
   await expect(page.locator("#memo-list")).toContainText("No matching memos");
 });
+
+test("copies a memo's link and text over plain HTTP, without the Clipboard API", async ({ page, request }) => {
+  const uid = await memo(request, "plain **copy**");
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+    document.addEventListener("copy", () => ((window as unknown as { copied: string }).copied = (document.activeElement as HTMLTextAreaElement).value));
+  });
+  await page.goto("/");
+  for (const [action, text] of [["copy-link", `/memos/${uid}`], ["copy-content", "plain **copy**"]]) {
+    await page.locator(`article#m-${uid} [data-popup=memo-menu]`).click();
+    await page.locator("[role=menu] [data-submenu=tpl-copy-menu]").click();
+    await page.locator(`[data-action=${action}]`).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { copied: string }).copied)).toContain(text);
+  }
+});
+
+test("a day filter names its day in the reader's language", async ({ page }) => {
+  await page.goto("/?q=on:2026-08-07");
+  await expect(page.locator('main time[datetime="2026-08-07"]')).toHaveText("Aug 7, 2026");
+});

@@ -52,6 +52,7 @@ export function toast(message: string, type: "success" | "danger" = "success", a
   const viewport = $("#toasts");
   if (!viewport) return;
   initViewport(viewport);
+  if (type === "danger") for (const old of live(viewport)) if (old.dataset.type === type && $("h2", old)!.textContent === message) $(".mu-toast-close", old)!.click();
   const el = document.createElement("div");
   el.className = `mu-toast mu-popup mu-base mu-s-md ${type === "danger" ? "mu-toast-danger" : "mu-toast-success"}`;
   el.dataset.type = type;

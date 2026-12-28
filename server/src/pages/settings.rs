@@ -7,7 +7,7 @@ use askama::Template;
 use rusqlite::Connection;
 use std::path::Path;
 use std::sync::Arc;
-use super::attachments::file_size as size;
+use crate::h::file_size as size;
 
 /// The settings sections, in sidebar order: hash, icon, label key.
 const SECTIONS: [(&str, &str); 5] = [

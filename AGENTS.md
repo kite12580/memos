@@ -32,10 +32,13 @@ memos branches in this repository; never merge between them.
 - Strings come from memos' locales in `client/locales/`. Use `c.t.s("key")` in templates,
   `t("key")` in client code; `server/build.rs` fails the build on a key missing from
   `en.json`.
+- The key in `t("key")` must be a literal: `server/build.rs` finds client keys by reading the source. A string with
+  `{{name}}` in it takes `c.t.named("key", name)` in templates.
 - Any string literal naming a Lucide icon is added to the sprite; names built at runtime go
   in `client/icons.txt`.
-- Keep `boot.ts` and its chunks under 10 KB gzipped and the first page under 30 KB
-  (`client/scripts/size-check.mjs`).
+- Keep `boot.ts` and its chunks under 10 KB gzipped, `app.css` under 25 KB and the first page under 30 KB
+  (`client/scripts/size-check.mjs`). Styles only a lazy chunk uses go with it: `lazySources` in `build.mjs`
+  builds the classes found only in the files listed there, and the chunk adopts them with `adoptStyles`.
 
 ## Checks
 

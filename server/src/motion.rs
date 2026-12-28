@@ -113,7 +113,7 @@ fn looks_like_mp4(b: &[u8]) -> bool {
 
 fn last_mp4_start(b: &[u8]) -> Option<usize> {
     let mut end = b.len();
-    while end > 8 {
+    while end >= 8 {
         let index = b[..end].windows(4).rposition(|w| w == b"ftyp")?;
         if index < 4 {
             return None;

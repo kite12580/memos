@@ -37,6 +37,8 @@ async function onAction(el: HTMLElement, e: MouseEvent) {
       return closeLayer(el);
     case "blur":
       return (await ui()).toggleBlur(el);
+    case "blur-item":
+      return (await ui()).toggleItemBlur(el);
     case "new-memo":
       e.preventDefault();
       return (await editor()).openGlobal();
@@ -63,9 +65,9 @@ async function onAction(el: HTMLElement, e: MouseEvent) {
     case "tasks":
       return (await actions()).setAllTasks(card, el.dataset.value === "1");
     case "copy-link":
-      return cards.copyLink(card).catch(toastError);
+      return (await actions()).copyLink(card).catch(toastError);
     case "copy-content":
-      return cards.copyContent(card).catch(toastError);
+      return (await actions()).copyContent(card).catch(toastError);
     case "react":
       return (await actions()).react(card, el.dataset.emoji!);
   }

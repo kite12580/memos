@@ -2,7 +2,8 @@
 
 import { $, $$, post, reload } from "../lib/dom";
 import { icon } from "../lib/icon";
-import { closeAll, closeLayer, isOpenFor, listNav, openDialog, openTemplate } from "../lib/popup";
+import { listNav } from "../lib/list-nav";
+import { closeAll, closeLayer, isOpenFor, openDialog, openTemplate } from "../lib/popup";
 import { toast, toastError } from "../lib/toast";
 
 export default function init(signal: AbortSignal) {

@@ -22,6 +22,8 @@ pub struct Item {
     pub live: Option<v::Live>,
     pub kind: Kind,
     pub memo: Option<String>,
+    /// Covered until shown: a tag of its memo is one to blur.
+    pub blurred: bool,
     type_label: String,
     size_label: String,
     date_iso: String,
@@ -173,10 +175,10 @@ impl Details {
                 copy: format!("{lat}, {lon}"),
             })
         });
-        let camera = [s("cameraMake"), s("cameraModel")].into_iter().flatten().collect::<Vec<_>>().join(" ");
+        let camera = camera_name(&s("cameraMake").unwrap_or_default(), &s("cameraModel").unwrap_or_default());
         Details {
             name: a.filename.clone(),
-            file: if a.size > 0 { format!("{} · {}", type_label(&a.mime), file_size(a.size)) } else { type_label(&a.mime) },
+            file: if a.size > 0 { format!("{} · {}", h::type_label(&a.mime), h::file_size(a.size)) } else { h::type_label(&a.mime) },
             dimensions: media.as_ref().and(a.width.zip(a.height)).map(|(w, h)| format!("{w} × {h} px")),
             duration: media.as_ref().and_then(|m| m.get("video")?.get("durationSeconds")?.as_f64()).map(media::duration),
             uploaded_iso: h::iso(a.created_ts),
@@ -197,6 +199,15 @@ impl Details {
     pub fn has_camera(&self) -> bool {
         self.camera.is_some() || self.lens.is_some() || self.exposure.is_some()
     }
+}
+
+/// memos' formatCameraName: the make leads unless the model already starts with its first word.
+fn camera_name(make: &str, model: &str) -> String {
+    let brand = make.split(' ').next().unwrap_or("").to_lowercase();
+    if !brand.is_empty() && model.to_lowercase().starts_with(&format!("{brand} ")) {
+        return model.into();
+    }
+    format!("{make} {model}").trim().into()
 }
 
 #[derive(Template)]
@@ -220,49 +231,7 @@ pub async fn attachment_details(app: &Arc<App>, req: &Request, uid: &str) -> Res
     }
 }
 
-/// memos' formatFileSize: bytes, then one decimal of the largest unit.
-pub(super) fn file_size(bytes: i64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    if bytes <= 0 {
-        return "0 B".into();
-    }
-    let i = ((bytes as f64).ln() / 1024f64.ln()).floor().min(4.0) as usize;
-    if i == 0 {
-        return format!("{bytes} B");
-    }
-    format!("{:.1} {}", bytes as f64 / 1024f64.powi(i as i32), UNITS[i])
-}
-
-/// memos' getFileTypeLabel.
-fn type_label(mime: &str) -> String {
-    let mime = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
-    if mime.is_empty() {
-        return "File".into();
-    }
-    let special = match mime.as_str() {
-        "application/pdf" => Some("PDF"),
-        "application/zip" | "application/x-zip-compressed" => Some("ZIP"),
-        "application/json" => Some("JSON"),
-        "application/xml" => Some("XML"),
-        "text/plain" => Some("TXT"),
-        "text/html" => Some("HTML"),
-        "text/css" => Some("CSS"),
-        "text/javascript" | "application/javascript" => Some("JS"),
-        "image/jpeg" | "image/jpg" => Some("JPEG"),
-        "image/webp" => Some("WebP"),
-        "image/svg+xml" => Some("SVG"),
-        "video/quicktime" => Some("MOV"),
-        "audio/mpeg" => Some("MP3"),
-        _ => None,
-    };
-    if let Some(s) = special {
-        return s.into();
-    }
-    let (category, subtype) = mime.split_once('/').unwrap_or((&mime, ""));
-    if subtype.is_empty() { category.to_uppercase() } else { subtype.to_uppercase() }
-}
-
-fn item(c: &Ctx, a: &Attachment, memo: Option<String>, live: Option<v::Live>) -> Item {
+fn item(c: &Ctx, a: &Attachment, memo: Option<atts::Source>, live: Option<v::Live>) -> Item {
     let (date, date_iso) = Timestamp::from_second(a.created_ts)
         .map(|t| {
             let d = t.to_zoned_datetime(c.prefs.tz.clone()).date();
@@ -277,16 +246,17 @@ fn item(c: &Ctx, a: &Attachment, memo: Option<String>, live: Option<v::Live>) ->
         thumb: v::thumb_url(c.base, a),
         needs_thumb: a.needs_thumb(),
         kind: a.kind,
-        memo,
-        type_label: if live.is_some() { c.t.s("attachment-library.labels.live-photo").to_string() } else { type_label(&a.mime) },
+        blurred: memo.as_ref().is_some_and(|m| c.tags.blurs_any(&m.tags)),
+        memo: memo.map(|m| m.uid),
+        type_label: if live.is_some() { c.t.s("attachment-library.labels.live-photo").to_string() } else { h::type_label(&a.mime) },
         live,
-        size_label: file_size(a.size),
+        size_label: h::file_size(a.size),
         date_iso,
         date,
     }
 }
 
-type Row = (Attachment, Option<String>, Vec<Attachment>);
+type Row = (Attachment, Option<atts::Source>, Vec<Attachment>);
 
 fn rows(conn: &rusqlite::Connection, tab: Section, before: Option<i64>, limit: usize) -> crate::db::DbResult<Vec<Row>> {
     let mut out = vec![];
@@ -418,12 +388,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn labels() {
-        assert_eq!(file_size(10), "10 B");
-        assert_eq!(file_size(30515), "29.8 KB");
-        assert_eq!(file_size(32 * 1024 * 1024), "32.0 MB");
-        assert_eq!(type_label("image/png"), "PNG");
-        assert_eq!(type_label("text/plain; charset=utf-8"), "TXT");
-        assert_eq!(type_label("application/octet-stream"), "OCTET-STREAM");
+    fn camera_names() {
+        assert_eq!(camera_name("Canon", "Canon EOS R5"), "Canon EOS R5");
+        assert_eq!(camera_name("NIKON CORPORATION", "NIKON D850"), "NIKON D850");
+        assert_eq!(camera_name("Apple", "iPhone 17"), "Apple iPhone 17");
+        assert_eq!(camera_name("", "Pixel"), "Pixel");
     }
 }

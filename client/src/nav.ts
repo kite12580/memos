@@ -12,6 +12,13 @@ let pending: AbortController | null = null;
 
 history.scrollRestoration = "manual";
 
+// After an update the server no longer has this page's lazy chunks, so the page loads again, once per version.
+addEventListener("unhandledrejection", ({ reason }) => {
+  if (!/dynamically imported module|Importing a module script/.test(reason?.message) || sessionStorage.stale === import.meta.url) return;
+  sessionStorage.stale = import.meta.url;
+  location.reload();
+});
+
 function remember() {
   history.replaceState({ ...history.state, scroll: scrollY }, "");
 }
@@ -96,9 +103,17 @@ async function navigate(url: string, replace = false, scroll?: number) {
   const refocus = swap(doc);
   document.dispatchEvent(new CustomEvent("memos:page"));
   refocus();
-  const target = shown.hash && document.getElementById(decodeURIComponent(shown.hash.slice(1)));
+  const target = shown.hash && anchor(shown.hash.slice(1));
   if (target && scroll === undefined && !replace) target.scrollIntoView();
   else restore(scroll ?? keepScroll);
+}
+
+function anchor(id: string) {
+  try {
+    return document.getElementById(decodeURIComponent(id));
+  } catch {
+    return document.getElementById(id);
+  }
 }
 
 /** Scrolls to `y`, and back to it while the new page's cards settle into their real heights. */

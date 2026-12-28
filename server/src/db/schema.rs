@@ -105,6 +105,10 @@ CREATE INDEX attachment_motion_group ON attachment(motion ->> 'group') WHERE mot
 "#, r#"
 ALTER TABLE attachment RENAME COLUMN has_thumb TO thumb_side;
 UPDATE attachment SET thumb_side = 640 WHERE thumb_side = 1;
+"#, r#"
+UPDATE attachment SET kind = 'file' WHERE mime IN (
+  'image/vnd.adobe.photoshop', 'image/x-photoshop', 'image/photoshop', 'audio/midi', 'audio/mid', 'audio/x-midi'
+);
 "#];
 
 pub fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {

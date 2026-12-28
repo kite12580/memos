@@ -1,5 +1,6 @@
 // Loaded on demand so it stays out of the first page's script budget.
 
+import { copyText } from "./lib/copy";
 import { $, $$, adoptStyles, base, fromHTML, go, post, reload as softReload, request, strings } from "./lib/dom";
 import { formatTimes } from "./lib/time";
 import { type Anchor, closeAll, enter, openDialog, openPopup, openTemplate, restore, snapshot } from "./lib/popup";
@@ -201,7 +202,7 @@ export async function copyCode(button: HTMLElement) {
   const text = button.closest(".mbe-code")?.querySelector("code")?.textContent;
   if (text == null) return;
   try {
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
   } catch (e) {
     return toastError(e);
   }
@@ -288,10 +289,29 @@ export function toggleBlur(button: HTMLElement | null) {
       wireCards(el);
     }
   }
+  flipEye(button, hidden);
+}
+
+function flipEye(button: HTMLElement, hidden: boolean) {
   const label = button.ariaLabel!;
   button.ariaLabel = button.dataset.other!;
   button.dataset.other = label;
   button.innerHTML = icon(hidden ? "eye" : "eye-off", "");
+}
+
+/** Covers or shows one attachment in the library whose memo is blurred. */
+export function toggleItemBlur(button: HTMLElement) {
+  const item = button.closest("article")!;
+  const covers = $$("[data-cover]", item);
+  const hidden = !covers[0].inert;
+  for (const el of covers) {
+    el.inert = hidden;
+    el.classList.toggle(el.dataset.cover!, hidden);
+  }
+  for (const el of $$("[data-shown]", item)) el.hidden = hidden;
+  for (const el of $$("[data-covered]", item)) el.hidden = !hidden;
+  for (const el of $$("[data-uncover]", item)) for (const name of el.dataset.uncover!.split(" ")) el.classList.toggle(name, !hidden);
+  flipEye(button, hidden);
 }
 
 const NATIVE_TARGETS = 'a, button, input, textarea, select, label, summary, img, audio, video, iframe, [role="button"], [role="link"], [role="checkbox"], [data-composer]';
