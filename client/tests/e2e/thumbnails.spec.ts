@@ -37,7 +37,7 @@ test("a photo uploaded in the browser shows its 1280px thumbnail until it is zoo
   const card = page.locator("#memo-list article").filter({ hasText: text });
   await expect(card).toBeVisible();
   const originals: string[] = [];
-  page.on("request", (r) => r.url().includes("/file/") && originals.push(r.url()));
+  page.on("request", (r) => /\/file\/.*big\.jpg/.test(r.url()) && originals.push(r.url()));
   await page.reload();
   await expect(card.locator("[data-rethumb]")).toHaveCount(0);
   await expect(card.locator("[data-action=preview] img")).toHaveAttribute("src", /\?s=1280$/);
