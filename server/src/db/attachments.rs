@@ -297,7 +297,7 @@ impl Section {
     }
 }
 
-/// The memo an attachment belongs to, with its tags and those of the memo it comments on.
+/// The memo an attachment belongs to, with its tags and those of every memo above it.
 pub struct Source {
     pub uid: String,
     pub tags: Vec<String>,
@@ -306,9 +306,12 @@ pub struct Source {
 /// Library attachments, newest first, with their memo.
 pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usize) -> DbResult<Vec<(Attachment, Option<Source>)>> {
     let sql = format!(
-        "SELECT p.*, (SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (p.memo_id, p.parent_id)) FROM (
+        "SELECT p.*, (
+           WITH RECURSIVE up(id) AS (SELECT p.memo_id UNION SELECT m.parent_id FROM memo m JOIN up ON m.id = up.id)
+           SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (SELECT id FROM up)
+         ) FROM (
            SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.has_thumb, a.created_ts, a.media, a.motion,
-             m.uid AS memo_uid, m.parent_id
+             m.uid AS memo_uid
            FROM attachment a LEFT JOIN memo m ON m.id = a.memo_id
            WHERE {} AND a.id < ? ORDER BY a.id DESC LIMIT ?
          ) p ORDER BY p.id DESC",
@@ -316,7 +319,7 @@ pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usi
     );
     Ok(c.prepare_cached(&sql)?
         .query_map(params![before.unwrap_or(i64::MAX), limit as i64], |r| {
-            let tags = super::tag_list(r, 15)?;
+            let tags = super::tag_list(r, 14)?;
             Ok((attachment(r)?, r.get::<_, Option<String>>(13)?.map(|uid| Source { uid, tags })))
         })?
         .collect::<rusqlite::Result<_>>()?)

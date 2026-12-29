@@ -77,6 +77,21 @@ test("covers attachments of a blurred memo until each is shown", async ({ page, 
   await expect(audio.getByRole("button", { name: "Play covered-song.mp3" })).toBeVisible();
 });
 
+test("covers attachments of every reply under a blurred memo", async ({ page, request }) => {
+  const headers = { "sec-fetch-site": "same-origin" };
+  await request.post("/tags", { headers, data: { tag: "covered", blur: true } });
+  let parent = await memo(request, "Private #covered");
+  for (const name of ["reply.png", "nested.png"]) {
+    const photo = await upload(request, name, "image/png", png([30, 30, 200]));
+    const res = await request.post("/memos", { headers, data: { content: name, html: `<p>${name}</p>`, attachments: [photo], parent } });
+    parent = /data-card="([^"]+)"/.exec(await res.text())![1];
+    await page.goto("/attachments");
+    const tile = page.locator("article", { has: page.locator(`[data-uid="${photo}"]`) });
+    await expect(tile.getByRole("button", { name: "Attachment preview" })).toBeVisible();
+    await expect(tile.getByRole("link", { name: "Open" })).toBeHidden();
+  }
+});
+
 test("a PDF opens in a new tab and has its own download; other files download", async ({ page, request }) => {
   const pdf = await upload(request, "paper.pdf", "application/pdf", Buffer.from("%PDF-1.4"));
   const psd = await upload(request, "design.psd", "image/vnd.adobe.photoshop", Buffer.from("8BPS"));
