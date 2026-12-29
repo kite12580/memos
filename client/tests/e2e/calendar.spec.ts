@@ -72,7 +72,9 @@ test("counts the memos a day has no room for", async ({ page, request }) => {
   const cell = page.locator('[data-calendar-date="2020-03-10"]');
   const rows = cell.locator("[data-row]:visible");
   await expect(rows.first()).toHaveText("Crowded 1");
-  await expect(cell.locator("[data-more-memos]")).toHaveText(`+${9 - (await rows.count())} more`);
+  await expect(async () => {
+    expect(await cell.locator("[data-more-memos]").textContent()).toBe(`+${9 - (await rows.count())} more`);
+  }).toPass({ timeout: 5000 });
   await page.locator("[data-month-picker]").click();
   await expect(page.getByRole("link", { name: "March 2020 · 9 memos" })).toBeVisible();
 });

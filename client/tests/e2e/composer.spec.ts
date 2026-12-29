@@ -110,8 +110,8 @@ test("the text stays in place when a card becomes its editor", async ({ page, re
   await page.goto("/");
   const top = (selector: string) => page.locator(`article#m-${uid} ${selector}`).evaluate((el) => el.getBoundingClientRect().top);
   await expect(page.locator(`article#m-${uid} .memo-content-root .mbe-block`)).toHaveText("steady text");
-  await expect.poll(() => top(".memo-content-root .mbe-block")).toBeGreaterThan(0);
-  const before = await top(".memo-content-root .mbe-block");
+  let before = 0;
+  await expect.poll(async () => (before = await top(".memo-content-root .mbe-block"))).toBeGreaterThan(0);
   await edit(page, uid);
   expect(Math.abs((await top(".memo-editor-root .mbe-block")) - before)).toBeLessThanOrEqual(1);
 });
