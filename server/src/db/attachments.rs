@@ -306,15 +306,13 @@ pub struct Source {
 /// Library attachments, newest first, with their memo.
 pub fn library(c: &Connection, section: Section, before: Option<i64>, limit: usize) -> DbResult<Vec<(Attachment, Option<Source>)>> {
     let sql = format!(
-        "SELECT p.*, (
-           WITH RECURSIVE up(id) AS (SELECT p.memo_id UNION SELECT m.parent_id FROM memo m JOIN up ON m.id = up.id)
-           SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (SELECT id FROM up)
-         ) FROM (
+        "SELECT p.*, {} FROM (
            SELECT a.id, a.uid, a.memo_id, a.filename, a.mime, a.kind, a.size, a.width, a.height, a.has_thumb, a.created_ts, a.media, a.motion,
              m.uid AS memo_uid
            FROM attachment a LEFT JOIN memo m ON m.id = a.memo_id
            WHERE {} AND a.id < ? ORDER BY a.id DESC LIMIT ?
          ) p ORDER BY p.id DESC",
+        thread_tags!("p.memo_id"),
         section.condition()
     );
     Ok(c.prepare_cached(&sql)?

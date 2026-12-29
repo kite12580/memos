@@ -55,7 +55,7 @@
 <div class="mb-0.5 flex h-7 min-w-0 items-center justify-between gap-2 pe-1"><h2 class="min-w-0 truncate ps-2 mu-label-xs text-mu-text-secondary select-none">{{ c.t.s("memo.connections") }}</h2></div>
 <div class="flex flex-col gap-0.5">
 {%- for l in side.links %}
-<a aria-label="{{ l.title }}: {{ l.snippet }}" title="{{ l.snippet }}" class="min-w-0 items-center mu-s-md flex h-(--mu-row-height) w-full gap-1 rounded-(--mu-row-radius) px-2 mu-label-sm group transition-colors border border-transparent mu-focus focus-visible:border-mu-focus text-mu-text-secondary hover:bg-mu-hover/65 hover:text-mu-text" href="{{ c.base }}/memos/{{ l.uid }}">{{ h::row_icon("link") }}<span class="min-w-0 flex-1 truncate text-start">{{ l.snippet }}</span></a>
+<a aria-label="{{ l.title }}{% if !l.blurred %}: {{ l.snippet }}{% endif %}"{% if !l.blurred %} title="{{ l.snippet }}"{% endif %} class="min-w-0 items-center mu-s-md flex h-(--mu-row-height) w-full gap-1 rounded-(--mu-row-radius) px-2 mu-label-sm group transition-colors border border-transparent mu-focus focus-visible:border-mu-focus text-mu-text-secondary hover:bg-mu-hover/65 hover:text-mu-text" href="{{ c.base }}/memos/{{ l.uid }}">{{ h::row_icon("link") }}<span class="min-w-0 flex-1 truncate text-start{% if l.blurred %} blur-sm" inert{% else %}"{% endif %}>{{ l.snippet }}</span></a>
 {%- endfor %}
 </div>
 </section>

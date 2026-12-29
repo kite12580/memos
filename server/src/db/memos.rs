@@ -369,7 +369,7 @@ pub struct MemoLink {
     pub tags: Vec<String>,
 }
 
-const LINK_COLUMNS: &str = "m.uid, m.snippet, m.created_ts, (SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id = m.id)";
+const LINK_COLUMNS: &str = concat!("m.uid, m.snippet, m.created_ts, ", thread_tags!("m.id"));
 
 /// A link from a row whose [`LINK_COLUMNS`] start at `at`.
 fn link_from(r: &rusqlite::Row, at: usize) -> rusqlite::Result<MemoLink> {

@@ -1,3 +1,13 @@
+/// A column of the tags of the memo with this id and of every memo above it, for [`tag_list`].
+macro_rules! thread_tags {
+    ($id:literal) => {
+        concat!(
+            "(WITH RECURSIVE up(id) AS (SELECT ", $id, " UNION SELECT c.parent_id FROM memo c JOIN up ON c.id = up.id)
+              SELECT group_concat(tag, char(10)) FROM memo_tag WHERE memo_id IN (SELECT id FROM up))"
+        )
+    };
+}
+
 pub mod attachments;
 pub mod memos;
 pub mod schema;

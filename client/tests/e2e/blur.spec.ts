@@ -84,3 +84,22 @@ test("comments follow the blurred memo they are under when they change", async (
 
   await request.post("/tags", { headers: sameOrigin, data: { tag: "hush", blur: false } });
 });
+
+test("links do not show the text of a blurred memo or of a comment under one", async ({ page, request }) => {
+  await request.post("/tags", { headers: sameOrigin, data: { tag: "hush", blur: true } });
+  const target = await memo(request, "Linked from private memos");
+  const write = async (content: string, html: string, parent?: string) => {
+    const res = await request.post("/memos", { headers: sameOrigin, data: { content, html, parent, relations: [target] } });
+    return /data-card="([^"]+)"/.exec(await res.text())![1];
+  };
+  const parent = await write("Private link #hush", '<p>Private link <span class="mbe-tag" data-tag="hush">#hush</span></p>');
+  await write("private reply", "<p>private reply</p>", parent);
+  await page.goto(`/memos/${target}`);
+  for (const rows of [page.locator("main article a[title='Referenced by']"), page.locator("#sidebar").getByRole("link", { name: "Referenced by", exact: true })]) {
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator("span[inert].blur-sm")).toHaveCount(2);
+  }
+  await page.goto(`/memos/${parent}`);
+  await expect(page.locator("#sidebar").getByRole("link", { name: "Linked from private memos" })).toHaveCount(0);
+  await request.post("/tags", { headers: sameOrigin, data: { tag: "hush", blur: false } });
+});

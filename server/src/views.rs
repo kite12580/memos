@@ -437,6 +437,7 @@ impl MemoSide {
             links: card
                 .refs
                 .iter()
+                .filter(|r| r.icon == "milestone")
                 .map(|r| RefRow {
                     uid: r.uid.clone(),
                     snippet: r.snippet.clone(),
