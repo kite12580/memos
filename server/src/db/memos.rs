@@ -156,6 +156,15 @@ pub fn get_by_id(c: &Connection, id: i64) -> DbResult<Option<Memo>> {
         .optional()?)
 }
 
+pub fn ancestors_html(c: &Connection, m: &Memo) -> DbResult<Vec<String>> {
+    Ok(c.prepare_cached(
+        "WITH RECURSIVE up(id) AS (SELECT ? UNION SELECT m.parent_id FROM memo m JOIN up ON m.id = up.id)
+         SELECT html FROM memo WHERE id IN (SELECT id FROM up)",
+    )?
+    .query_map([m.parent_id], |r| r.get(0))?
+    .collect::<rusqlite::Result<_>>()?)
+}
+
 pub struct NewMemo {
     pub content: String,
     pub html: String,

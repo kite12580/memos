@@ -824,6 +824,14 @@ pub struct Card {
 }
 
 impl Card {
+    pub fn inherit_blur(&mut self, blurred: bool, in_thread: bool) {
+        if in_thread {
+            self.thread_blur = blurred && !self.blurred;
+        } else {
+            self.blurred |= blurred;
+        }
+    }
+
     pub fn hidden(&self) -> bool {
         self.blurred || self.thread_blur
     }

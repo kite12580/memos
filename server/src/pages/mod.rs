@@ -553,6 +553,7 @@ pub async fn month_fragment(app: &Arc<App>, req: &Request) -> Response {
 pub async fn card_fragment(app: &Arc<App>, req: &Request, uid: &str) -> Response {
     let c = app.ctx(req);
     let in_list = req.query("list").as_deref() == Some("1");
+    let in_thread = req.query("thread").as_deref() == Some("1");
     let uid = uid.to_string();
     let data = app
         .db
@@ -560,14 +561,16 @@ pub async fn card_fragment(app: &Arc<App>, req: &Request, uid: &str) -> Response
             let Some(m) = memos::get(conn, &uid)? else {
                 return Ok(None);
             };
+            let ancestors = memos::ancestors_html(conn, &m)?;
             let ms = vec![m];
             let extras = Extras::load(conn, &ms, in_list)?;
-            Ok(Some((ms, extras)))
+            Ok(Some((ms, extras, ancestors)))
         })
         .await;
     match data {
-        Ok(Some((ms, extras))) => {
-            let card = v::card(&c, &ms[0], &extras.data(), in_list);
+        Ok(Some((ms, extras, ancestors))) => {
+            let mut card = v::card(&c, &ms[0], &extras.data(), in_list);
+            card.inherit_blur(ancestors.iter().any(|html| c.tags.blurs(html)), in_thread);
             html(&CardFragment { c, card }).with("cache-control", "no-store")
         }
         Ok(None) => Response::not_found(),
@@ -666,23 +669,25 @@ pub async fn memo(app: &Arc<App>, req: &Request, uid: &str) -> Response {
                 return Ok(None);
             };
             let comments = memos::comments(conn, m.id)?;
+            let ancestors = memos::ancestors_html(conn, &m)?;
             let mut all = vec![m];
             all.extend(comments);
             let extras = Extras::load(conn, &all, false)?;
-            Ok(Some((all, extras)))
+            Ok(Some((all, extras, ancestors)))
         })
         .await;
-    let (all, extras) = match data {
+    let (all, extras, ancestors) = match data {
         Ok(Some(d)) => d,
         Ok(None) => return not_found(app, req),
         Err(e) => return e.into(),
     };
     let mut cards = cards(&c, &all, &extras, false);
-    let card = cards.remove(0);
+    let mut card = cards.remove(0);
+    card.inherit_blur(ancestors.iter().any(|html| c.tags.blurs(html)), false);
     let title = c.page_title(all[0].snippet.chars().take(60).collect::<String>().trim());
     cards.reverse();
     for comment in &mut cards {
-        comment.thread_blur = card.blurred && !comment.blurred;
+        comment.inherit_blur(card.blurred, true);
     }
     let sb = Sidebar {
         active: "memo",

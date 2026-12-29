@@ -7,7 +7,7 @@ import { confirmDelete } from "./confirm";
 import { formatTimes } from "./time";
 import { toast, toastError } from "./toast";
 import { layoutGrid } from "./list";
-import { articleOf, cardOf, listParam, refreshCard } from "./cards";
+import { articleOf, cardOf, placeParam, refreshCard } from "./cards";
 
 declare const REACTION_CSS: string;
 
@@ -16,7 +16,7 @@ adoptStyles(REACTION_CSS);
 async function cardAction(card: HTMLElement, path: string, body: unknown) {
   const uid = card.dataset.card!;
   try {
-    const res = await post(`/memos/${uid}/${path}${listParam(card)}`, body);
+    const res = await post(`/memos/${uid}/${path}${placeParam(card)}`, body);
     return await refreshCard(card, res);
   } catch (e) {
     toastError(e);
@@ -111,7 +111,7 @@ export async function toggleTask(input: HTMLInputElement) {
   const label = input.getAttribute("aria-label") ?? input.closest(".mbe-block")?.textContent ?? "";
   const rev = Number(articleOf(card).dataset.rev);
   try {
-    const res = await post(`/memos/${card.dataset.card}/task${listParam(card)}`, { i: index, label, rev });
+    const res = await post(`/memos/${card.dataset.card}/task${placeParam(card)}`, { i: index, label, rev });
     await refreshCard(card, res);
   } catch (e) {
     input.checked = !input.checked;

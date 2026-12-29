@@ -20,16 +20,18 @@ export function markFresh(root: ParentNode = document) {
   }
 }
 
+const isRevealed = (card: Element) => !!$("[data-action=blur] .lucide-eye-off", card);
+
 export function replaceCard(card: HTMLElement, html: string) {
   const next = fromHTML(html).firstElementChild as HTMLElement | null;
   if (!next) return card.remove();
   const active = document.activeElement?.closest(FOCUSABLE);
   const at = active && card.contains(active) ? $$(FOCUSABLE, card).indexOf(active as HTMLElement) : -1;
-  const shown = $("[data-action=blur] .lucide-eye-off", card);
+  const revealed = isRevealed(card);
   card.replaceWith(next);
   formatTimes(next);
   wireCards(next);
-  if (shown) void import("../ui").then((ui) => ui.toggleBlur($("[data-action=blur]", next)));
+  if (revealed) void import("../ui").then((ui) => ui.toggleBlur($("[data-action=blur]", next)));
   markFresh(next.parentElement ?? document);
   if (at >= 0) $$(FOCUSABLE, next)[at]?.focus({ preventScroll: true });
   return next;
@@ -40,7 +42,7 @@ export async function refreshCard(card: HTMLElement, res: Response) {
   return replaceCard(card, html);
 }
 
-export const listParam = (card: Element) => (card.closest("#memo-list") ? "?list=1" : "");
+export const placeParam = (el: Element) => (el.closest("#memo-list") ? "?list=1" : el.closest("[data-memo-comments-section]") ? "?thread=1" : "");
 
 /**
  * Folds memos taller than memos' 420px trigger behind "Show more". Cards in the
@@ -57,6 +59,11 @@ const clampObserver = new IntersectionObserver((entries) => {
 
 export function wireCards(root: ParentNode = document) {
   for (const section of $$("[data-clamp]", root)) clampObserver.observe(section);
+  for (const body of $$("[data-slot=memo-body][data-thread]", root)) {
+    if (!isRevealed(body.closest("[data-memo-comments-section]")!.previousElementSibling!)) continue;
+    body.inert = false;
+    $("[data-slot=spoiler]", body)?.remove();
+  }
   const spoilers = $$<HTMLCanvasElement>("canvas[data-slot=spoiler]", root);
   if (spoilers.length) void import("../spoiler").then((s) => spoilers.forEach(s.animate));
 }

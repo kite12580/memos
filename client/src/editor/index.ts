@@ -8,7 +8,7 @@ import { icon } from "../lib/icon";
 import { closeAll, closeLayer, openDialog, openPopup } from "../lib/popup";
 import { formats, formatTimes } from "../lib/time";
 import { toast, toastError } from "../lib/toast";
-import { articleOf, fresh, wireCards, markFresh, replaceCard } from "../lib/cards";
+import { articleOf, fresh, wireCards, markFresh, placeParam, replaceCard } from "../lib/cards";
 import { refreshChrome } from "../lib/actions";
 import { layoutGrid } from "../lib/list";
 import { MEMO_EDITOR_THEME, memoEditorLabels, memoExtensions, memoResolveUrl, memoSanitizeHtml, memoTagOptions } from "../memos/memo-markdown";
@@ -249,8 +249,8 @@ export class Session {
         rev: this.rev,
         parent: this.el.dataset.parent,
       };
-      const inList = this.el.closest("#memo-list") || this.el.dataset.composer === "create" ? "?list=1" : "";
-      const res = this.uid ? await post(`/memos/${this.uid}${inList}`, body) : await post(`/memos${inList}`, body);
+      const place = this.el.dataset.composer === "create" ? "?list=1" : placeParam(this.el);
+      const res = this.uid ? await post(`/memos/${this.uid}${place}`, body) : await post(`/memos${place}`, body);
       const card = await res.text();
       const key = draftKey(this.el);
       if (key) localStorage.removeItem(key);
@@ -543,8 +543,10 @@ export async function editCard(card: HTMLElement) {
     (html) => {
       restore();
       fresh.delete(uid);
-      replaceCard(card, html);
+      const next = replaceCard(card, html);
       void refreshChrome();
+      const blurs = (el: Element) => !!$("[data-action=blur]", el);
+      if (next && blurs(card) !== blurs(next) && next.nextElementSibling?.matches("[data-memo-comments-section]")) void reload();
     },
     restore,
   );
