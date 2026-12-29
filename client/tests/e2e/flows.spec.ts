@@ -229,6 +229,10 @@ test("the grid keeps every card and the composer when a memo is added or deleted
 });
 
 test("New memo writes a memo from any page in memos' dialog", async ({ page }) => {
+  await page.route("**/f/strings", async (route) => {
+    await new Promise((done) => setTimeout(done, 500));
+    await route.continue();
+  });
   await page.goto("/attachments");
   const trigger = page.locator("#sidebar").getByRole("link", { name: "New memo" });
   await trigger.click();

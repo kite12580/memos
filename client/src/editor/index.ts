@@ -496,7 +496,7 @@ export async function openComment() {
 const hosts = new WeakMap<HTMLElement, () => void>();
 
 export async function openGlobal() {
-  const res = await request("/f/composer").catch(toastError);
+  const [res] = await Promise.all([request("/f/composer").catch(toastError), ready]);
   if (!res) return;
   const frag = fromHTML(
     `<div class="fixed inset-0 z-(--mu-layer-overlay) bg-transparent" role="presentation"></div><div role="dialog" aria-modal="true" aria-labelledby="new-memo-title" class="fixed inset-0 z-(--mu-layer-overlay) outline-none"><h2 id="new-memo-title" class="mu-visually-hidden">${t("editor.new-memo")}</h2>${await res.text()}</div>`,
